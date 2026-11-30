@@ -2605,7 +2605,8 @@
     let hudTimer = 0;
 
     function moveScenery(ds) {
-      roadTex.offset.y += ds / 4.0;
+      // road plane is 48 units long: move the texture exactly with the world (toward -Z)
+      roadTex.offset.y -= ds * roadTex.repeat.y / 48;
       roadLeaves.forEach((leaf) => {
         leaf.position.z -= ds;
         if (leaf.position.z < -18) { leaf.position.z = 8 + Math.random() * 4; leaf.position.x = (Math.random() - 0.5) * 6.4; }
