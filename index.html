@@ -15,7 +15,7 @@
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <style>
-    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+TC:wght@500;700;900&display=swap');
+    @import url('https://fonts.googleapis.com/css2?family=DotGothic16&family=Inter:wght@400;500;600;700&family=Noto+Sans+TC:wght@500;700;900&display=swap');
     html, body {
       margin: 0;
       padding: 0;
@@ -62,7 +62,18 @@
     .rec-label { font-size: 11px; color: #94a3b8; }
     .rec-num { font-size: 1.05rem; font-weight: 900; font-family: ui-monospace, Menlo, monospace; }
     .kbd { padding: 0 .35rem; border-radius: .25rem; background: #334155; color: #fff; font-family: ui-monospace, monospace; }
+    /* ===== Block style (方塊版) — active when <html class="voxel"> ===== */
+    html.voxel, html.voxel body { font-family: 'DotGothic16', 'Noto Sans TC', sans-serif; }
+    html.voxel *, html.voxel *::before, html.voxel *::after { border-radius: 0 !important; }
+    html.voxel button, html.voxel input, html.voxel .hud-num, html.voxel .rec-num, html.voxel .action-btn { font-family: 'DotGothic16', 'Noto Sans TC', monospace !important; }
+    html.voxel .hud-box, html.voxel .rec-box { border-width: 2px !important; box-shadow: inset -3px -3px 0 rgba(0,0,0,.35), inset 3px 3px 0 rgba(255,255,255,.12) !important; }
+    html.voxel .action-btn { border-width: 3px !important; box-shadow: inset -4px -4px 0 rgba(0,0,0,.3), inset 4px 4px 0 rgba(255,255,255,.35), 0 6px 0 rgba(0,0,0,.45) !important; }
+    html.voxel #start-overlay > div, html.voxel #gameover-overlay > div, html.voxel #finish-overlay > div, html.voxel #custom-overlay { border-width: 3px !important; box-shadow: inset -5px -5px 0 rgba(0,0,0,.4), inset 5px 5px 0 rgba(255,255,255,.08), 0 10px 0 rgba(0,0,0,.35) !important; }
+    html.voxel #canvas-container > canvas { image-rendering: pixelated; }
   </style>
+  <script>
+    try { if (localStorage.getItem('marathon_517_style') === 'voxel') document.documentElement.classList.add('voxel'); } catch (e) {}
+  </script>
 </head>
 <body class="flex flex-col">
   <!-- Top Control Bar -->
@@ -181,6 +192,10 @@
         <div class="text-4xl mb-2">🏃‍♂️</div>
         <h2 class="text-2xl font-black text-white">馬拉松跑者</h2>
         <p class="text-sm text-emerald-300 font-bold mb-3">挑戰 42.195K 全程馬拉松</p>
+        <div class="grid grid-cols-2 gap-1 p-1 mb-3 rounded-xl bg-slate-800 border border-slate-700 text-sm font-bold">
+          <button id="style-classic" class="style-btn py-2 rounded-lg">🎨 經典版</button>
+          <button id="style-voxel" class="style-btn py-2 rounded-lg">▦ 方塊版</button>
+        </div>
         <ul class="text-left text-xs text-slate-300 space-y-1 mb-4 bg-slate-800/70 rounded-xl p-3 border border-slate-700/60">
           <li>⬆️ <b>跳躍</b>越過三角錐、欄架（可二段跳）</li>
           <li>⬇️ <b>滑行</b>鑽過充氣拱門、加油布條</li>
@@ -3044,6 +3059,363 @@
           : '在瀏覽器選單（⋮）中選 <b>「安裝應用程式」</b> 或 <b>「加到主畫面」</b>。';
         hint.classList.remove('hidden');
       });
+    })();
+
+    // ===== Game style switch: 經典版 / 方塊版 =====
+    const STYLE_KEY = 'marathon_517_style';
+    const IS_VOXEL = document.documentElement.classList.contains('voxel');
+    (function setupStyleSwitch() {
+      const on = 'bg-emerald-500 text-slate-950', off = 'text-slate-300 hover:text-white';
+      const bc = $('style-classic'), bv = $('style-voxel');
+      bc.className = 'style-btn py-2 rounded-lg ' + (IS_VOXEL ? off : on);
+      bv.className = 'style-btn py-2 rounded-lg ' + (IS_VOXEL ? on : off);
+      if (IS_VOXEL) {
+        document.querySelector('header h1').textContent = '馬拉松跑者 方塊版';
+        document.querySelector('header span').textContent = '▦';
+        document.querySelector('#start-overlay h2').textContent = '馬拉松跑者 方塊版';
+      }
+      function pick(voxel) {
+        if (voxel === IS_VOXEL) return;
+        try {
+          localStorage.setItem(STYLE_KEY, voxel ? 'voxel' : 'classic');
+          const nm = nameInput.value.trim();
+          if (nm) localStorage.setItem(NAME_KEY, nm);
+        } catch (e) {}
+        startOverlay.style.opacity = '0.4';
+        location.reload();
+      }
+      bc.addEventListener('click', () => pick(false));
+      bv.addEventListener('click', () => pick(true));
+    })();
+
+    // ===== Voxel / block style =====
+    if (IS_VOXEL) (function voxelStyle() {
+      // --- 16×16 pixel textures (grayscale so theme colours can tint them) ---
+      function pixelTex(draw, size) {
+        size = size || 16;
+        const c = document.createElement('canvas');
+        c.width = c.height = size;
+        const ctx = c.getContext('2d');
+        draw(ctx, size);
+        const t = new THREE.CanvasTexture(c);
+        t.magFilter = THREE.NearestFilter;
+        t.minFilter = THREE.NearestFilter;
+        t.generateMipmaps = false;
+        t.wrapS = t.wrapT = THREE.RepeatWrapping;
+        t.encoding = THREE.sRGBEncoding;
+        return t;
+      }
+      const rnd = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
+      function noise(ctx, n, lo, hi) {
+        for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+          const v = rnd(lo, hi);
+          ctx.fillStyle = 'rgb(' + v + ',' + v + ',' + v + ')';
+          ctx.fillRect(x, y, 1, 1);
+        }
+      }
+      const grassTex = pixelTex((ctx, n) => { noise(ctx, n, 185, 255); });
+      grassTex.repeat.set(9, 24);
+      const leafTex = pixelTex((ctx, n) => {
+        noise(ctx, n, 150, 255);
+        for (let i = 0; i < 26; i++) { ctx.fillStyle = 'rgb(95,95,95)'; ctx.fillRect(rnd(0, n - 1), rnd(0, n - 1), 1, 1); }
+      });
+      const stoneTex = pixelTex((ctx, n) => {
+        noise(ctx, n, 120, 175);
+        ctx.fillStyle = 'rgb(90,90,95)';
+        for (let i = 0; i < 6; i++) { const x = rnd(0, n - 3), y = rnd(0, n - 1); ctx.fillRect(x, y, rnd(2, 4), 1); }
+      }, 32);
+      const barkTex = pixelTex((ctx, n) => {
+        for (let x = 0; x < n; x++) for (let y = 0; y < n; y++) {
+          const v = (x % 4 === 0 ? 70 : 105) + rnd(-15, 15);
+          ctx.fillStyle = 'rgb(' + (v + 20) + ',' + Math.round(v * 0.72) + ',' + Math.round(v * 0.45) + ')';
+          ctx.fillRect(x, y, 1, 1);
+        }
+      });
+      const waterTex = pixelTex((ctx, n) => {
+        for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+          const v = rnd(0, 40);
+          ctx.fillStyle = 'rgb(' + (40 + v) + ',' + (110 + v) + ',' + (230 + Math.min(25, v)) + ')';
+          ctx.fillRect(x, y, 1, 1);
+        }
+      });
+      waterTex.repeat.set(3, 24);
+
+      // Road: swap the asphalt canvas for chunky stone tiles (keeps the scrolling offset)
+      roadTex.image = stoneTex.image;
+      roadTex.magFilter = THREE.NearestFilter;
+      roadTex.minFilter = THREE.NearestFilter;
+      roadTex.generateMipmaps = false;
+      roadTex.repeat.set(4, 22);
+      roadTex.needsUpdate = true;
+      grassMat.map = grassTex; grassMat.needsUpdate = true;
+      riverMat.map = waterTex; riverMat.needsUpdate = true;
+      windowTex.magFilter = THREE.NearestFilter; windowTex.minFilter = THREE.NearestFilter; windowTex.needsUpdate = true;
+
+      // --- Geometry → blocks ---
+      const geoCache = new Map();
+      function boxFromBounds(g, shrink) {
+        g.computeBoundingBox();
+        const bb = g.boundingBox, s = new THREE.Vector3(), c = new THREE.Vector3();
+        bb.getSize(s); bb.getCenter(c);
+        const k = shrink || 1;
+        const box = new THREE.BoxGeometry(Math.max(s.x * k, 0.001), Math.max(s.y * k, 0.001), Math.max(s.z * k, 0.001));
+        box.translate(c.x, c.y, c.z);
+        return box;
+      }
+      function block(w, h, d, x, y, z) {
+        const b = new THREE.BoxGeometry(w, h, d);
+        b.translate(x, y, z);
+        return b;
+      }
+      function addPart(mesh, geo) {
+        const m = new THREE.Mesh(geo, mesh.material);
+        m.castShadow = mesh.castShadow;
+        m.userData.vox = true;
+        mesh.add(m);
+      }
+      function voxMesh(mesh) {
+        if (mesh.userData.vox) return;
+        mesh.userData.vox = true;
+        const g = mesh.geometry, type = g && g.type;
+        if (!type || type === 'BoxGeometry' || type === 'PlaneGeometry' || type === 'BufferGeometry') return;
+        const p = g.parameters || {};
+        if (type === 'ConeGeometry') {
+          // stepped pyramid of 3 blocks
+          const r = p.radius, h = p.height;
+          mesh.geometry = block(r * 2, h / 3, r * 2, 0, -h / 3, 0);
+          addPart(mesh, block(r * 1.34, h / 3, r * 1.34, 0, 0, 0));
+          addPart(mesh, block(r * 0.67, h / 3, r * 0.67, 0, h / 3, 0));
+          return;
+        }
+        if (type === 'TorusGeometry' && (p.arc === undefined || p.arc >= Math.PI * 1.99)) {
+          // full ring → square frame of 4 blocks
+          const R = p.radius + p.tube, t = p.tube * 2;
+          mesh.geometry = block(R * 2, t, t, 0, R - t / 2, 0);
+          addPart(mesh, block(R * 2, t, t, 0, -R + t / 2, 0));
+          addPart(mesh, block(t, R * 2, t, R - t / 2, 0, 0));
+          addPart(mesh, block(t, R * 2, t, -R + t / 2, 0, 0));
+          return;
+        }
+        if (type === 'RingGeometry') {
+          // flat ring (combo aura, jump ring) → square outline
+          const R = p.outerRadius, t = Math.max(0.04, p.outerRadius - p.innerRadius);
+          mesh.geometry = block(R * 2, t, 0.01, 0, R - t / 2, 0);
+          addPart(mesh, block(R * 2, t, 0.01, 0, -R + t / 2, 0));
+          addPart(mesh, block(t, R * 2, 0.01, R - t / 2, 0, 0));
+          addPart(mesh, block(t, R * 2, 0.01, -R + t / 2, 0, 0));
+          return;
+        }
+        let shrink = 1;
+        if (type === 'SphereGeometry' && (p.thetaLength === undefined || p.thetaLength >= Math.PI * 0.99)) shrink = 0.84;
+        if (type === 'DodecahedronGeometry' || type === 'OctahedronGeometry') shrink = 0.8;
+        const key = g.uuid + ':' + shrink;
+        if (!geoCache.has(key)) geoCache.set(key, regGeo(boxFromBounds(g, shrink)));
+        mesh.geometry = geoCache.get(key);
+      }
+      function voxelize(obj) { obj.traverse((o) => { if (o.isMesh) voxMesh(o); }); }
+
+      // Hair and cap: partial spheres would cover the face as full blocks → fit them by hand
+      hairBack.userData.vox = true;
+      hairBack.geometry = block(0.6, 0.2, 0.6, 0, 0.27, -0.03);
+      hairBack.rotation.x = 0;
+      addPart(hairBack, block(0.6, 0.34, 0.12, 0, 0.06, -0.26));
+      capCrown.userData.vox = true;
+      capCrown.geometry = block(0.62, 0.2, 0.62, 0, 0.2, -0.02);
+      capBrim.userData.vox = true;
+      capBrim.geometry = block(0.6, 0.05, 0.26, 0, 0.04, 0.32);
+      capBrim.position.set(0, 0.04, 0);
+      capBrim.rotation.x = 0;
+      capButton.visible = false;
+      capLogo.scale.setScalar(0.7);
+      necklace.visible = false;
+      pendant.visible = false;
+      spikes.position.y = 0.03;
+      // Silver grass: small blocky tufts instead of tall white towers
+      pampasClusters.forEach((pc) => {
+        const plume = pc.group.children[1];
+        if (plume) plume.scale.set(0.55, 0.45, 0.55);
+        pc.group.scale.set(1, 0.7, 1);
+      });
+
+      // Trees: leaf cubes get a trunk down to the ground
+      const trunkMat = regMat(new THREE.MeshStandardMaterial({ map: barkTex, roughness: 0.9 }));
+      bgTrees.forEach((tree) => {
+        tree.material.map = leafTex;
+        tree.material.needsUpdate = true;
+        voxMesh(tree);
+        tree.geometry.computeBoundingBox();
+        const half = (tree.geometry.boundingBox.max.y - tree.geometry.boundingBox.min.y) / 2;
+        const trunkH = Math.max(0.5, tree.position.y - half);
+        const trunk = new THREE.Mesh(new THREE.BoxGeometry(0.5, trunkH, 0.5), trunkMat);
+        trunk.position.y = -half - trunkH / 2;
+        trunk.userData.vox = true;
+        trunk.castShadow = true;
+        tree.add(trunk);
+        tree.rotation.set(0, 0, 0);
+      });
+
+      // Everything already built, and everything spawned later (obstacles, items, props)
+      voxelize(world);
+      voxelize(runner);
+      voxelize(bubble);
+      voxelize(jumpRing);
+      const _worldAdd = world.add.bind(world);
+      world.add = function () { for (const o of arguments) voxelize(o); return _worldAdd.apply(world, arguments); };
+
+      // Blocky clouds drifting overhead
+      const cloudMat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 1, transparent: true, opacity: 0.92 });
+      const clouds = [];
+      for (let i = 0; i < 9; i++) {
+        const cg = new THREE.Group();
+        const n = 2 + rnd(0, 3);
+        for (let j = 0; j < n; j++) {
+          const m = new THREE.Mesh(new THREE.BoxGeometry(2 + Math.random() * 2.5, 0.7, 1.6 + Math.random() * 1.6), cloudMat);
+          m.position.set(j * 1.6 - n * 0.8, 0, (Math.random() - 0.5) * 1.6);
+          cg.add(m);
+        }
+        cg.position.set((Math.random() - 0.5) * 50, 13 + Math.random() * 5, -30 + Math.random() * 50);
+        scene.add(cg);
+        clouds.push(cg);
+      }
+      (function driftClouds() {
+        requestAnimationFrame(driftClouds);
+        const sp = phase === 'running' ? 0.03 : 0.008;
+        clouds.forEach((c) => { c.position.z -= sp; if (c.position.z < -35) c.position.z = 25; });
+        treeGroup.visible = !customizing;   // keep the orbiting outfit camera clear of tree trunks
+      })();
+
+      // ===== Per-stage materials (road / trees / buildings / sky effects) =====
+      function px(ctx, x, y, r, g, b) { ctx.fillStyle = 'rgb(' + r + ',' + g + ',' + b + ')'; ctx.fillRect(x, y, 1, 1); }
+      const ROAD_TEX = {
+        asphalt: pixelTex((ctx, n) => {
+          for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const v = rnd(62, 92); px(ctx, x, y, v, v, v + 4); }
+          for (let i = 0; i < 18; i++) { const v = rnd(110, 130); px(ctx, rnd(0, n - 1), rnd(0, n - 1), v, v, v); }
+          for (let y = 0; y < n / 2; y++) { px(ctx, 15, y, 245, 245, 240); px(ctx, 16, y, 245, 245, 240); }
+          for (let y = 0; y < n; y++) { px(ctx, 1, y, 235, 235, 230); px(ctx, n - 2, y, 235, 235, 230); }
+        }, 32),
+        wood: pixelTex((ctx, n) => {
+          for (let y = 0; y < n; y++) {
+            const plank = Math.floor(y / 4), gap = y % 4 === 3;
+            for (let x = 0; x < n; x++) {
+              if (gap) { px(ctx, x, y, 70, 45, 25); continue; }
+              const base = plank % 2 ? 160 : 145, v = base + rnd(-12, 12);
+              px(ctx, x, y, v, Math.round(v * 0.68), Math.round(v * 0.4));
+            }
+            if (!gap && y % 4 === 1) { px(ctx, 3, y, 60, 60, 60); px(ctx, n - 4, y, 60, 60, 60); }
+          }
+        }, 32),
+        brick: pixelTex((ctx, n) => {
+          for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+            const row = Math.floor(y / 4), off = row % 2 ? 4 : 0;
+            const mortar = y % 4 === 3 || (x + off) % 8 === 7;
+            if (mortar) px(ctx, x, y, 205, 190, 168);
+            else { const v = rnd(-14, 14); px(ctx, x, y, 168 + v, 72 + v / 2, 52 + v / 2); }
+          }
+        }, 32),
+        dirt: pixelTex((ctx, n) => {
+          for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const v = rnd(-18, 18); px(ctx, x, y, 150 + v, 112 + v, 70 + v); }
+          for (let i = 0; i < 14; i++) { const v = rnd(150, 185); px(ctx, rnd(0, n - 1), rnd(0, n - 1), v, v, v - 10); }
+        }, 32),
+        snow: pixelTex((ctx, n) => {
+          for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const v = rnd(225, 255); px(ctx, x, y, v - 8, v - 3, 255); }
+          for (let i = 0; i < 20; i++) px(ctx, rnd(0, n - 1), rnd(0, n - 1), 180, 205, 235);
+        }, 32)
+      };
+      const brickWallTex = pixelTex((ctx, n) => {
+        for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+          const row = Math.floor(y / 3), off = row % 2 ? 3 : 0;
+          const mortar = y % 3 === 2 || (x + off) % 6 === 5;
+          if (mortar) px(ctx, x, y, 200, 195, 185);
+          else { const v = rnd(-16, 16); px(ctx, x, y, 175 + v, 85 + v / 2, 65 + v / 2); }
+        }
+        for (let wy = 4; wy < n - 4; wy += 9) for (let wx = 3; wx < n - 3; wx += 8) { ctx.fillStyle = '#1e293b'; ctx.fillRect(wx, wy, 4, 5); }
+      }, 32);
+      const glassTex = pixelTex((ctx, n) => {
+        for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+          const frame = x % 8 === 0 || y % 8 === 0;
+          if (frame) px(ctx, x, y, 200, 210, 220);
+          else { const v = rnd(-10, 10) + (x + y) % 8 * 3; px(ctx, x, y, 70 + v, 130 + v, 190 + v); }
+        }
+      }, 32);
+
+      // [road texture, road repeat.x, road tint, leaf colour, ground colour, building skin]
+      const STAGE_LOOK = [
+        { road: 'asphalt', rx: 1, roadTint: '#ffffff', leaf: '#5fa83a', ground: '#7db342', bldg: null,    fx: null },
+        { road: 'wood',    rx: 3, roadTint: '#ffffff', leaf: '#8bc34a', ground: '#6fb04f', bldg: null,    fx: null },
+        { road: 'brick',   rx: 3, roadTint: '#ffffff', leaf: '#3f7d2c', ground: '#7a9a5a', bldg: 'brick', fx: null },
+        { road: 'asphalt', rx: 1, roadTint: '#ffe2c4', leaf: '#e0662b', ground: '#a8943c', bldg: 'brick', fx: null },
+        { road: 'asphalt', rx: 1, roadTint: '#9aa3b5', leaf: '#2f5a3a', ground: '#2f4a2a', bldg: 'glass', fx: 'moon' },
+        { road: 'dirt',    rx: 3, roadTint: '#e6dccb', leaf: '#9c8a4a', ground: '#b5a36a', bldg: null,    fx: null },
+        { road: 'brick',   rx: 3, roadTint: '#ffffff', leaf: '#f9a8d4', ground: '#84cc16', bldg: 'brick', fx: 'petals' },
+        { road: 'snow',    rx: 3, roadTint: '#c7d2fe', leaf: '#e0f2fe', ground: '#e2e8f0', bldg: 'glass', fx: 'snow' }
+      ];
+      // Let the stage tint drive tree / ground / road colours directly
+      treeBaseColors.forEach((c, i) => c.setRGB(1 - (i % 4) * 0.06, 1 - (i % 3) * 0.04, 1 - (i % 4) * 0.06));
+      STAGE_LOOK.forEach((L, i) => { if (STAGES[i]) { STAGES[i].tree = L.leaf; STAGES[i].grass = L.ground; STAGES[i].road = L.roadTint; } });
+
+      const bldgBase = buildings.map((b) => b.material.color.clone());
+      function setStageLook(idx) {
+        const L = STAGE_LOOK[Math.min(idx, STAGE_LOOK.length - 1)];
+        const t = ROAD_TEX[L.road];
+        roadTex.image = t.image;
+        roadTex.repeat.set(L.rx, 22);
+        roadTex.needsUpdate = true;
+        buildings.forEach((b, i) => {
+          b.material.map = L.bldg === 'brick' ? brickWallTex : L.bldg === 'glass' ? glassTex : null;
+          b.material.color.copy(L.bldg ? new THREE.Color('#ffffff') : bldgBase[i]);
+          b.material.needsUpdate = true;
+        });
+        weather = L.fx;
+      }
+
+      // Square moon
+      const moon = new THREE.Mesh(new THREE.BoxGeometry(3.2, 3.2, 0.4), new THREE.MeshBasicMaterial({ color: '#fef9c3', fog: false, transparent: true, opacity: 0 }));
+      moon.position.set(-16, 24, -45);
+      moon.lookAt(0, 2, 6);
+      scene.add(moon);
+
+      // Falling petals / snow (small cubes around the runner)
+      let weather = null;
+      const flakeMat = new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.9 });
+      const flakes = [];
+      for (let i = 0; i < 90; i++) {
+        const f = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.09, 0.09), flakeMat);
+        f.position.set((Math.random() - 0.5) * 16, Math.random() * 10, -6 + Math.random() * 20);
+        f.userData.v = 0.6 + Math.random() * 0.8;
+        f.userData.p = Math.random() * 6;
+        f.visible = false;
+        scene.add(f);
+        flakes.push(f);
+      }
+      let lastStage = -1, lastT = performance.now();
+      (function stageLoop(now) {
+        requestAnimationFrame(stageLoop);
+        const dt = Math.min(0.05, ((now || performance.now()) - lastT) / 1000);
+        lastT = now || performance.now();
+        if (stageIdx !== lastStage) { lastStage = stageIdx; setStageLook(stageIdx); }
+        const showMoon = vis.starV > 0.3 || weather === 'moon' || weather === 'snow';
+        moon.material.opacity += ((showMoon ? 1 : 0) - moon.material.opacity) * Math.min(1, dt * 1.5);
+        moon.visible = moon.material.opacity > 0.02;
+        const fx = weather === 'petals' || weather === 'snow';
+        flakeMat.color.set(weather === 'petals' ? '#f9a8d4' : '#ffffff');
+        const moving = phase === 'running';
+        flakes.forEach((f) => {
+          f.visible = fx;
+          if (!fx) return;
+          f.position.y -= dt * f.userData.v * (weather === 'snow' ? 1.6 : 1.1);
+          f.position.x += Math.sin(now / 600 + f.userData.p) * dt * (weather === 'petals' ? 0.8 : 0.3);
+          if (moving) f.position.z -= dt * 3;
+          f.rotation.x += dt * 2; f.rotation.y += dt * 1.5;
+          if (f.position.y < 0 || f.position.z < -8) {
+            f.position.set((Math.random() - 0.5) * 16, 8 + Math.random() * 3, -4 + Math.random() * 18);
+          }
+        });
+      })();
+      setStageLook(0);
+      applyTheme(STAGES[0], 1);
+
+      // Flat square shadow & square sparkles already come from the conversion above.
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
     })();
 
     // Initial UI state
