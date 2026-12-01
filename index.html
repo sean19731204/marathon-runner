@@ -88,7 +88,8 @@
 
     <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
       <div class="inline-flex rounded-lg bg-slate-800 p-0.5 border border-slate-700 text-xs">
-        <button data-cam="angle" class="cam-btn px-2.5 py-1.5 rounded-md bg-sky-500 text-white font-medium transition">45° 立體</button>
+        <button data-cam="fp" class="cam-btn px-2.5 py-1.5 rounded-md bg-sky-500 text-white font-medium transition">第一人稱</button>
+        <button data-cam="angle" class="cam-btn px-2.5 py-1.5 rounded-md text-slate-300 hover:text-white font-medium transition">45° 立體</button>
         <button data-cam="front" class="cam-btn px-2.5 py-1.5 rounded-md text-slate-300 hover:text-white font-medium transition">正面</button>
         <button data-cam="side" class="cam-btn px-2.5 py-1.5 rounded-md text-slate-300 hover:text-white font-medium transition">側面</button>
         <button data-cam="bib" class="cam-btn px-2.5 py-1.5 rounded-md text-slate-300 hover:text-white font-medium transition">號碼布特寫</button>
@@ -169,9 +170,14 @@
       </div>
     </div>
 
+    <!-- First-person screen-edge FX -->
+    <div id="fp-shield-rim" class="pointer-events-none absolute inset-0 z-[5] opacity-0 transition-opacity duration-300" style="box-shadow: inset 0 0 42px rgba(56,189,248,0.45), inset 0 0 12px rgba(125,211,252,0.55);"></div>
+    <div id="fp-slide-vignette" class="pointer-events-none absolute inset-0 z-[5] opacity-0 transition-opacity duration-150" style="box-shadow: inset 0 0 70px rgba(15,23,42,0.55);"></div>
+    <div id="fp-hit-flash" class="pointer-events-none absolute inset-0 z-[6] opacity-0 transition-opacity duration-200 bg-rose-500/30"></div>
+
     <!-- Bottom hint (desktop) -->
     <div class="pointer-events-none absolute bottom-5 left-1/2 -translate-x-1/2 z-10 bg-slate-900/75 backdrop-blur border border-slate-700/70 rounded-xl px-3 py-2 text-xs text-slate-300 hidden md:block">
-      <kbd class="kbd">空白鍵</kbd>/<kbd class="kbd">↑</kbd> 跳躍（可二段跳）· <kbd class="kbd">↓</kbd>/<kbd class="kbd">S</kbd> 滑行 · <kbd class="kbd">P</kbd>/<kbd class="kbd">Esc</kbd> 暫停 · 拖曳畫面旋轉視角
+      <kbd class="kbd">空白鍵</kbd>/<kbd class="kbd">↑</kbd> 跳躍（可二段跳）· <kbd class="kbd">↓</kbd>/<kbd class="kbd">S</kbd> 滑行 · <kbd class="kbd">V</kbd> 切換視角 · <kbd class="kbd">P</kbd>/<kbd class="kbd">Esc</kbd> 暫停 · 拖曳旋轉視角
     </div>
 
     <!-- Action buttons -->
@@ -576,7 +582,24 @@
     const world = new THREE.Group(); // ground-level world (tilts on hills)
     scene.add(world);
 
-    const camera = new THREE.PerspectiveCamera(44, container.clientWidth / container.clientHeight, 0.1, 120);
+    const fpShieldRim = $('fp-shield-rim');
+    const fpSlideVignette = $('fp-slide-vignette');
+    const fpHitFlash = $('fp-hit-flash');
+    let fpHitFlashTimer = 0;
+
+    let camMode = 'fp'; // 'fp' (first-person default) | 'angle' | 'front' | 'side' | 'bib'
+    const fpCam = {
+      eyeY: 1.62,
+      pitch: -0.06,
+      roll: 0,
+      yawOffset: 0,
+      pitchOffset: 0,
+      bobX: 0,
+      bobY: 0
+    };
+    const isNarrowView = () => container.clientWidth < 520;
+    const camera = new THREE.PerspectiveCamera(isNarrowView() ? 76 : 70, container.clientWidth / container.clientHeight, 0.08, 120);
+    scene.add(camera);
     const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     renderer.setSize(container.clientWidth, container.clientHeight);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
@@ -585,7 +608,7 @@
     renderer.outputEncoding = THREE.sRGBEncoding;
     container.appendChild(renderer.domElement);
 
-    // 2. Orbit Camera State (Default 3/4 Game View so obstacles approaching from +Z are clearly visible)
+    // 2. Camera State (First-Person default + 3rd-Person Orbit presets)
     const camState = {
       theta: 0.72,
       phi: 1.24,
@@ -603,22 +626,46 @@
       swipeDone: false,
       isTouch: false,
       shakeTime: 0,
-      shakeAmp: 0
+      shakeAmp: 0,
+      inCustomizer: false
     };
+
+    function isFirstPerson() { return camMode === 'fp' && !camState.inCustomizer; }
 
     function triggerShake(amp, dur) {
       camState.shakeAmp = Math.max(camState.shakeAmp, amp || 0.22);
       camState.shakeTime = Math.max(camState.shakeTime, dur || 0.28);
     }
 
+    function triggerHitFlash() {
+      fpHitFlashTimer = 0.28;
+      if (fpHitFlash) fpHitFlash.style.opacity = '1';
+    }
+
     function updateCameraImmediate() {
-      const sinPhi = Math.sin(camState.phi);
       let sx = 0, sy = 0;
       if (camState.shakeTime > 0) {
         const s = camState.shakeAmp * Math.min(1, camState.shakeTime * 4);
         sx = (Math.random() - 0.5) * 2 * s;
         sy = (Math.random() - 0.5) * 2 * s;
       }
+      if (isFirstPerson()) {
+        const cx = fpCam.bobX + sx * 0.65;
+        const cy = Math.max(0.28, fpCam.eyeY + fpCam.bobY + sy * 0.65);
+        const cz = -0.35;
+        const yaw = fpCam.yawOffset;
+        const pitch = Math.max(-0.55, Math.min(0.45, fpCam.pitch + fpCam.pitchOffset));
+        const lookDist = 12;
+        camera.position.set(cx, cy, cz);
+        camera.lookAt(
+          cx + Math.sin(yaw) * Math.cos(pitch) * lookDist,
+          cy + Math.sin(pitch) * lookDist,
+          cz + Math.cos(yaw) * Math.cos(pitch) * lookDist
+        );
+        if (fpCam.roll || sx) camera.rotateZ(fpCam.roll + sx * 0.12);
+        return;
+      }
+      const sinPhi = Math.sin(camState.phi);
       camera.position.set(
         camState.target.x + camState.radius * sinPhi * Math.sin(camState.theta) + sx,
         camState.target.y + camState.radius * Math.cos(camState.phi) + sy,
@@ -653,12 +700,18 @@
         }
         if (camState.swipeDone) return;
       }
-      camState.thetaGoal -= dx * 0.008;
-      camState.phiGoal = Math.max(0.35, Math.min(1.62, camState.phiGoal - dy * 0.006));
+      if (isFirstPerson()) {
+        fpCam.yawOffset = Math.max(-0.55, Math.min(0.55, fpCam.yawOffset - dx * 0.0045));
+        fpCam.pitchOffset = Math.max(-0.32, Math.min(0.32, fpCam.pitchOffset - dy * 0.0035));
+      } else {
+        camState.thetaGoal -= dx * 0.008;
+        camState.phiGoal = Math.max(0.35, Math.min(1.62, camState.phiGoal - dy * 0.006));
+      }
     });
     window.addEventListener('pointerup', () => { camState.dragging = false; camState.swipeDone = false; });
     window.addEventListener('pointercancel', () => { camState.dragging = false; camState.swipeDone = false; });
     container.addEventListener('wheel', (e) => {
+      if (isFirstPerson()) return;
       e.preventDefault();
       camState.radiusGoal = Math.max(2.6, Math.min(15, camState.radiusGoal + e.deltaY * 0.005));
     }, { passive: false });
@@ -670,17 +723,30 @@
       bib:   { theta: 0.05, phi: 1.48, radius: 2.7, target: new THREE.Vector3(0, 1.32, 0.25) }
     };
 
-    camBtns.forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const p = presets[btn.dataset.cam];
-        if (!p) return;
+    function setActiveCamBtn(mode) {
+      camBtns.forEach((b) => {
+        b.className = 'cam-btn px-2.5 py-1.5 rounded-md ' + (b.dataset.cam === mode ? 'bg-sky-500 text-white' : 'text-slate-300 hover:text-white') + ' font-medium transition';
+      });
+    }
+
+    function selectCamMode(mode) {
+      if (mode !== 'fp' && !presets[mode]) return;
+      camMode = mode;
+      if (mode !== 'fp') {
+        const p = presets[mode];
         camState.thetaGoal = p.theta;
         camState.phiGoal = p.phi;
         camState.radiusGoal = p.radius;
         camState.targetGoal.copy(p.target);
-        camBtns.forEach(b => b.className = 'cam-btn px-2.5 py-1.5 rounded-md text-slate-300 hover:text-white font-medium transition');
-        btn.className = 'cam-btn px-2.5 py-1.5 rounded-md bg-sky-500 text-white font-medium transition';
-      });
+      } else {
+        fpCam.yawOffset = 0;
+        fpCam.pitchOffset = 0;
+      }
+      setActiveCamBtn(mode);
+    }
+
+    camBtns.forEach((btn) => {
+      btn.addEventListener('click', () => selectCamMode(btn.dataset.cam));
     });
 
     // 3. Lighting
@@ -1133,6 +1199,37 @@
 
     const rightArm = createArm(false);
     const leftArm = createArm(true);
+
+    // First-Person pumping arms attached to camera
+    const fpHands = new THREE.Group();
+    camera.add(fpHands);
+    function createFpArm(isLeft) {
+      const side = isLeft ? -1 : 1; // camera looks along -Z, so -X is left, +X is right
+      const g = new THREE.Group();
+      const forearm = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.064, 0.34, 14), skinMat);
+      forearm.rotation.x = Math.PI / 2;
+      forearm.position.set(0, 0, -0.14);
+      g.add(forearm);
+      if (isLeft) {
+        const wb = new THREE.Mesh(new THREE.CylinderGeometry(0.056, 0.056, 0.045, 12), darkMat);
+        wb.rotation.x = Math.PI / 2;
+        wb.position.set(0, 0, -0.24);
+        g.add(wb);
+        const wf = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.028, 0.055), darkMat);
+        wf.position.set(0, 0.052, -0.24);
+        g.add(wf);
+      }
+      const fist = new THREE.Mesh(new THREE.SphereGeometry(0.072, 16, 14), skinMat);
+      fist.position.set(0, 0.008, -0.33);
+      g.add(fist);
+      g.position.set(side * 0.34, -0.34, -0.34);
+      g.rotation.set(0.28, -side * 0.24, side * 0.14);
+      fpHands.add(g);
+      return g;
+    }
+    const fpLeftArm = createFpArm(true);
+    const fpRightArm = createFpArm(false);
+    runner.visible = false; // starts in first-person mode
 
     function createLeg(isLeft) {
       const side = isLeft ? 1 : -1;
@@ -2023,6 +2120,7 @@
       Music.jingle('over');
       emitParticles('hit', 0, hipGroup.position.y + 0.3, 0, 18);
       triggerShake(0.32, 0.35);
+      triggerHitFlash();
       const msgs = checkRecords();
       $('final-score').textContent = Math.floor(score);
       $('final-dist').textContent = distKm.toFixed(2) + 'K';
@@ -2085,9 +2183,15 @@
       isSliding = false; slideTimer = 0; slideQueued = false;
       jumpBufferTimer = 0; slideDustTimer = 0;
       camState.shakeTime = 0; camState.shakeAmp = 0;
+      fpCam.eyeY = 1.62; fpCam.pitch = -0.06; fpCam.roll = 0; fpCam.yawOffset = 0; fpCam.pitchOffset = 0;
+      fpHitFlashTimer = 0;
+      if (fpHitFlash) fpHitFlash.style.opacity = '0';
+      if (fpShieldRim) fpShieldRim.style.opacity = '0';
+      if (fpSlideVignette) fpSlideVignette.style.opacity = '0';
       clearParticles();
       spawnTimer = 1.6; supplyTimer = 1.8;
-      runner.visible = true; bubble.visible = false;
+      runner.visible = !isFirstPerson(); bubble.visible = false;
+      fpHands.visible = isFirstPerson();
       themeSettled = false;
       applyTheme(STAGES[0], 1);
       levelValEl.textContent = 'Lv.1';
@@ -2484,6 +2588,9 @@
       [startOverlay, gameoverOverlay, finishOverlay].forEach((el) => el.classList.add('hidden'));
       customOverlay.classList.remove('hidden');
       customizing = true;
+      camState.inCustomizer = true;
+      runner.visible = true;
+      fpHands.visible = false;
       const wide = container.clientWidth >= 640;
       setCamPreset(wide
         ? { theta: 0.35, phi: 1.42, radius: 5.4, target: new THREE.Vector3(0, 1.25, 0) }
@@ -2493,9 +2600,9 @@
     function closeCustomizer() {
       customOverlay.classList.add('hidden');
       customizing = false;
+      camState.inCustomizer = false;
       $('hud').classList.remove('hidden');
-      setCamPreset(presets.angle);
-      camBtns.forEach((b) => { b.className = 'cam-btn px-2.5 py-1.5 rounded-md ' + (b.dataset.cam === 'angle' ? 'bg-sky-500 text-white' : 'text-slate-300 hover:text-white') + ' font-medium transition'; });
+      selectCamMode(camMode);
     }
     btnCustomSave.addEventListener('click', () => {
       saveLook(playerName, draftLook);
@@ -2559,6 +2666,9 @@
       } else if ((k === 'KeyP' || k === 'Escape') && (phase === 'running' || phase === 'paused')) {
         e.preventDefault();
         togglePause();
+      } else if (k === 'KeyV') {
+        e.preventDefault();
+        selectCamMode(camMode === 'fp' ? 'angle' : 'fp');
       } else if (k === 'Enter' && (phase === 'ready' || phase === 'over')) {
         if (phase === 'ready') onStartClick(); else startRun();
       }
@@ -2733,11 +2843,20 @@
         camState.shakeTime = Math.max(0, camState.shakeTime - dt);
         if (camState.shakeTime === 0) camState.shakeAmp = 0;
       }
+      if (fpHitFlashTimer > 0) {
+        fpHitFlashTimer = Math.max(0, fpHitFlashTimer - dt);
+        if (fpHitFlash) fpHitFlash.style.opacity = String(fpHitFlashTimer / 0.28);
+      }
+      const targetFov = isFirstPerson() ? (isNarrowView() ? 76 : 70) : 44;
+      if (Math.abs(camera.fov - targetFov) > 0.05) {
+        camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 10);
+        camera.updateProjectionMatrix();
+      }
       camState.theta += (camState.thetaGoal - camState.theta) * 0.1;
       camState.phi += (camState.phiGoal - camState.phi) * 0.1;
       camState.radius += (camState.radiusGoal - camState.radius) * 0.1;
       camState.target.lerp(camState.targetGoal, 0.1);
-      updateCameraImmediate();
+      if (!isFirstPerson()) updateCameraImmediate();
 
       const active = phase === 'running';
       const difficultyBoost = 1 + Math.min(1.0, (currentLevel - 1) * 0.08);
@@ -2788,8 +2907,7 @@
           if (slideTimer <= 0) isSliding = false;
         }
         if (invulnTimer > 0) {
-          invulnTimer -= dt;
-          runner.visible = invulnTimer <= 0 || Math.floor(invulnTimer * 14) % 2 === 0;
+          invulnTimer = Math.max(0, invulnTimer - dt);
         }
 
         updateEvents();
@@ -2857,7 +2975,7 @@
           }
           if (z < -16) { disposeGroup(ob.group); obstacles.splice(i, 1); }
         }
-        if (phase !== 'running' && phase !== 'finished') { renderer.render(scene, camera); return; }
+        if (phase !== 'running' && phase !== 'finished') { if (isFirstPerson()) updateCameraImmediate(); renderer.render(scene, camera); return; }
 
         // Supplies & shield spawning
         supplyTimer -= dt * effectiveSpeed;
@@ -2994,9 +3112,15 @@
       const shadowScale = Math.max(0.35, (1.0 - Math.abs(Math.sin(cycle)) * 0.12) * (1.0 - jumpY * 0.28));
       shadowDisc.scale.set(shadowScale, shadowScale, 1);
 
-      // Shield bubble
+      // View-dependent visibility & First-Person camera/arms
+      const fpActive = isFirstPerson();
+      const blinkOn = invulnTimer <= 0 || Math.floor(invulnTimer * 14) % 2 === 0;
+      runner.visible = !fpActive && blinkOn;
+      fpHands.visible = fpActive && blinkOn;
+
+      // Shield bubble (3rd-person sphere) vs screen-edge glow (1st-person)
       if (hasShield || (bubble.userData.burst || 0) > 0) {
-        bubble.visible = true;
+        bubble.visible = !fpActive;
         bubble.position.set(0, hipGroup.position.y + (isSliding ? 0.1 : 0.45), 0);
         if (!hasShield) {
           bubble.userData.burst -= dt;
@@ -3008,6 +3132,59 @@
           bubble.scale.setScalar(1 + Math.sin(clockTime * 5) * 0.04);
           bubbleMat.opacity = 0.15 + Math.sin(clockTime * 3) * 0.04;
         }
+      } else {
+        bubble.visible = false;
+      }
+      if (fpShieldRim) fpShieldRim.style.opacity = (fpActive && hasShield) ? '1' : '0';
+      if (fpSlideVignette) fpSlideVignette.style.opacity = (fpActive && isSliding) ? '1' : '0';
+
+      if (fpActive) {
+        const fpBlend = 1 - Math.exp(-16 * dt);
+        const targetEyeY = isSliding ? 0.62 : (!isGrounded ? 1.62 + jumpY : 1.62);
+        fpCam.eyeY = !isGrounded ? targetEyeY : fpCam.eyeY + (targetEyeY - fpCam.eyeY) * fpBlend;
+
+        const runningBob = active && isGrounded && !isSliding;
+        const tBobY = runningBob ? (Math.abs(Math.sin(cycle)) * 0.065 - 0.03) : (phase === 'ready' ? Math.sin(clockTime * 2) * 0.012 : 0);
+        const tBobX = runningBob ? Math.sin(cycle) * 0.038 : 0;
+        fpCam.bobY += (tBobY - fpCam.bobY) * fpBlend;
+        fpCam.bobX += (tBobX - fpCam.bobX) * fpBlend;
+
+        const slopePitch = -slopeTilt * 0.85;
+        let tPitch = -0.06 + slopePitch;
+        let tRoll = 0;
+        if (isSliding) {
+          tPitch = 0.05 + slopePitch;
+          tRoll = -0.045;
+        } else if (!isGrounded) {
+          tPitch = -0.06 - Math.min(0.14, jumpY * 0.085) + slopePitch;
+        } else if (runningBob) {
+          tRoll = Math.sin(cycle) * 0.014;
+        }
+        fpCam.pitch += (tPitch - fpCam.pitch) * Math.min(1, dt * 12);
+        fpCam.roll += (tRoll - fpCam.roll) * Math.min(1, dt * 12);
+        if (!camState.dragging) {
+          const spring = Math.exp(-8 * dt);
+          fpCam.yawOffset *= spring;
+          fpCam.pitchOffset *= spring;
+        }
+        updateCameraImmediate();
+
+        // Animate first-person pumping arms
+        const lSwing = active ? stride : Math.sin(clockTime * 2) * 0.12;
+        const rSwing = active ? strideOpp : Math.sin(clockTime * 2 + Math.PI) * 0.12;
+        const armYBase = isSliding ? -0.46 : (!isGrounded ? -0.25 : -0.34);
+        const armZBase = isSliding ? -0.28 : (!isGrounded ? -0.38 : -0.34);
+        const armAmp = isSliding ? 0.02 : (!isGrounded ? 0.03 : 0.09);
+        const tLy = armYBase + lSwing * armAmp;
+        const tLz = armZBase - lSwing * armAmp * 1.15;
+        const tRy = armYBase + rSwing * armAmp;
+        const tRz = armZBase - rSwing * armAmp * 1.15;
+        fpLeftArm.position.y += (tLy - fpLeftArm.position.y) * fpBlend;
+        fpLeftArm.position.z += (tLz - fpLeftArm.position.z) * fpBlend;
+        fpLeftArm.rotation.x += ((isSliding ? 0.05 : (!isGrounded ? 0.45 : 0.28 + lSwing * 0.25)) - fpLeftArm.rotation.x) * fpBlend;
+        fpRightArm.position.y += (tRy - fpRightArm.position.y) * fpBlend;
+        fpRightArm.position.z += (tRz - fpRightArm.position.z) * fpBlend;
+        fpRightArm.rotation.x += ((isSliding ? 0.05 : (!isGrounded ? 0.45 : 0.28 + rSwing * 0.25)) - fpRightArm.rotation.x) * fpBlend;
       }
 
       pampasClusters.forEach((p) => {
@@ -3258,6 +3435,7 @@
       // Everything already built, and everything spawned later (obstacles, items, props)
       voxelize(world);
       voxelize(runner);
+      voxelize(fpHands);
       voxelize(bubble);
       voxelize(jumpRing);
       const _worldAdd = world.add.bind(world);
