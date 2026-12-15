@@ -57,6 +57,20 @@
       -webkit-tap-highlight-color: transparent; touch-action: none; transition: transform .08s;
     }
     .action-btn:active { transform: translateY(4px) scale(0.96); }
+    /* GPS minimap: tap to fold it away; on phones it is compact and sits in the top-right corner */
+    #minimap { pointer-events: auto; cursor: pointer; }
+    #minimap .mm-mini { display: none; }
+    #minimap.mm-min > :not(.mm-mini) { display: none !important; }
+    #minimap.mm-min .mm-mini { display: block; }
+    @media (max-width: 640px), (max-height: 500px) {
+      #minimap { top: 0 !important; padding: 4px !important; gap: 2px !important; }
+      #mm-canvas { width: 76px !important; height: 76px !important; }
+      #mm-prof, #mm-label, #minimap .mm-title { display: none !important; }
+      #minimap .mm-credit { font-size: 7px; }
+      #hud > div:not(#minimap) { padding-right: 88px; }
+      #hud > #minimap.mm-min ~ div { padding-right: 40px; }
+    }
+    @media (pointer: coarse) { #kbd-hint { display: none !important; } }   /* keyboard tips are useless on phones */
     .hud-box { background: rgba(15,23,42,.8); backdrop-filter: blur(6px); border: 1px solid rgba(51,65,85,.7); border-radius: .75rem; padding: .3rem .65rem; box-shadow: 0 4px 12px rgba(0,0,0,.25); }
     .hud-label { font-size: 10px; color: #94a3b8; font-weight: 600; line-height: 1.1; }
     .hud-num { font-size: 1.05rem; font-weight: 900; font-family: ui-monospace, Menlo, monospace; line-height: 1.2; }
@@ -107,14 +121,15 @@
   <div id="canvas-container" class="flex-1 relative">
     <!-- HUD -->
     <div id="hud" class="pointer-events-none absolute top-2.5 left-2.5 right-2.5 z-10 flex flex-col gap-1.5">
-      <div id="minimap" class="hud-box absolute right-0 top-[4.7rem] sm:top-0 p-1.5 flex flex-col items-center gap-1">
-        <div class="text-[10px] font-bold text-amber-200 leading-none">🗾 金澤賽道 GPS</div>
+      <div id="minimap" title="點一下收合／展開地圖" class="hud-box absolute right-0 top-[4.7rem] sm:top-0 p-1.5 flex flex-col items-center gap-1">
+        <div class="mm-mini text-base leading-none px-0.5">🗾</div>
+        <div class="mm-title text-[10px] font-bold text-amber-200 leading-none">🗾 金澤賽道 GPS</div>
         <canvas id="mm-canvas"></canvas>
         <canvas id="mm-prof"></canvas>
         <div id="mm-label" class="text-[10px] text-slate-300 leading-none w-[112px] truncate text-center"></div>
-        <div class="text-[9px] text-slate-500 leading-none">地圖 © OpenStreetMap 貢獻者</div>
+        <div class="mm-credit text-[9px] text-slate-500 leading-none">地圖 © OpenStreetMap 貢獻者</div>
       </div>
-      <div class="flex items-stretch gap-1.5 flex-wrap">
+      <div id="hud-stats" class="flex items-stretch gap-1.5 flex-wrap">
         <div class="hud-box">
           <div class="hud-label">分數</div>
           <div id="score-val" class="hud-num text-amber-300">0</div>
@@ -152,7 +167,7 @@
     </div>
 
     <!-- Bottom hint (desktop) -->
-    <div class="pointer-events-none absolute bottom-5 left-1/2 -translate-x-1/2 z-10 bg-slate-900/75 backdrop-blur border border-slate-700/70 rounded-xl px-3 py-2 text-xs text-slate-300 hidden md:block">
+    <div id="kbd-hint" class="pointer-events-none absolute bottom-5 left-1/2 -translate-x-1/2 z-10 bg-slate-900/75 backdrop-blur border border-slate-700/70 rounded-xl px-3 py-2 text-xs text-slate-300 hidden md:block">
       <kbd class="kbd">空白鍵</kbd>/<kbd class="kbd">↑</kbd> 跳躍（可二段跳）· <kbd class="kbd">↓</kbd>/<kbd class="kbd">S</kbd> 滑行 · 拖曳畫面旋轉視角
     </div>
 
@@ -1290,6 +1305,16 @@
 
     // Minimap + elevation profile
     const mmCanvas = $('mm-canvas'), mmProf = $('mm-prof'), mmLabel = $('mm-label');
+    (function setupMinimapToggle() {
+      const box = $('minimap'), KEY = 'kz_minimap_min';
+      try { if (localStorage.getItem(KEY) === '1') box.classList.add('mm-min'); } catch (e) { /* storage off */ }
+      box.addEventListener('pointerdown', (e) => e.stopPropagation());   // don't start a camera drag
+      box.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const min = box.classList.toggle('mm-min');
+        try { localStorage.setItem(KEY, min ? '1' : '0'); } catch (err) { /* storage off */ }
+      });
+    })();
     const MM_W = 112, MM_H = 112, PR_H = 30, MM_PAD = 7, MM_DPR = 2;
     [[mmCanvas, MM_H], [mmProf, PR_H]].forEach(([c, h]) => {
       c.width = MM_W * MM_DPR; c.height = h * MM_DPR;
