@@ -276,6 +276,12 @@
     function bend(o) {
       const now = performance.now();
       const dt = Math.min(0.1, (now - lastT) / 1000); lastT = now;
+      saved.length = 0;
+      if (o.stadium) {                       // stadium straight: nothing is bent, the runner runs straight ahead
+        if (o.runner) o.runner.rotation.y = 0;
+        lastS = -1e9;
+        return;
+      }
       const s0 = geoS(o.km, o.ultra);
       const P0 = at(s0);
       if (Math.abs(s0 - lastS) > 40) thS = P0.th;
