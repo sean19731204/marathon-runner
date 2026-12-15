@@ -14,8 +14,8 @@
   <title>馬拉松跑者 · 金澤賽道（試玩）</title>
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-  <script src="https://sean19731204.github.io/marathon-runner/kanazawa/kz-data.js"></script>
-  <script src="https://sean19731204.github.io/marathon-runner/kanazawa/kz-city.js"></script>
+  <?!= include('KzData') ?>
+  <?!= include('KzCity') ?>
   <style>
     @import url('https://fonts.googleapis.com/css2?family=DotGothic16&family=Inter:wght@400;500;600;700&family=Noto+Sans+TC:wght@500;700;900&display=swap');
     html, body {
@@ -1396,6 +1396,13 @@
           try { _render(sc, cam); } finally { kzCity.unbend(); }
         };
       } catch (e) { console.error('Kanazawa city could not be built', e); kzCity = null; }
+    }
+    if (!kzCity) {
+      // make a missing street-data load visible instead of silently falling back to a straight road
+      const w = document.createElement('div');
+      w.textContent = '⚠️ 金澤街景資料沒有載入，目前是直線備用賽道。請重新整理頁面。';
+      w.style.cssText = 'position:fixed;left:50%;bottom:12px;transform:translateX(-50%);z-index:60;background:#b91c1c;color:#fff;font:700 13px sans-serif;padding:8px 12px;border-radius:10px;max-width:92vw;text-align:center';
+      document.body.appendChild(w);
     }
 
     // ===== 10. Game State =====

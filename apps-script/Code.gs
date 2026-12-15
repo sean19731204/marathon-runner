@@ -1,7 +1,7 @@
 /**
  * 馬拉松跑者 3D 跳躍閃避 — Google Apps Script 網頁應用程式＋線上排行榜
  *
- * 檔案：Code.gs、Index.html（經典賽道）、Kanazawa.html（金澤賽道，網址加 ?course=kanazawa）
+ * 檔案：Code.gs、Index.html（經典賽道）、Kanazawa.html＋KzData.html＋KzCity.html（金澤賽道，網址加 ?course=kanazawa）
  * 部署：部署 → 新增部署作業 → 類型「網頁應用程式」
  * 更新：部署 → 管理部署作業 → 編輯 → 版本選「新版本」→ 部署（/exec 網址不變）
  *   執行身分：我　／　誰可以存取：任何人
@@ -17,12 +17,20 @@ function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'top') {
     return json_(getTop({ name: e.parameter.name || '' }));
   }
-  // ?course=kanazawa → 金澤賽道版（街景資料從 GitHub Pages 載入）
+  // ?course=kanazawa → 金澤賽道版
   const kanazawa = e && e.parameter && e.parameter.course === 'kanazawa';
-  return HtmlService.createHtmlOutputFromFile(kanazawa ? 'Kanazawa' : 'Index')
+  const page = kanazawa
+    ? HtmlService.createTemplateFromFile('Kanazawa').evaluate()   // 內嵌 KzData、KzCity 兩個檔案
+    : HtmlService.createHtmlOutputFromFile('Index');
+  return page
     .setTitle(kanazawa ? '馬拉松跑者 · 金澤賽道' : '馬拉松跑者 3D 跳躍閃避')
     .addMetaTag('viewport', 'width=device-width, initial-scale=1.0, viewport-fit=cover')
     .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
+}
+
+/** 把另一個 HTML 檔的內容嵌進頁面（金澤版的街景資料與程式） */
+function include(name) {
+  return HtmlService.createHtmlOutputFromFile(name).getContent();
 }
 
 /** 供 GitHub Pages 版跨網域送成績（Content-Type: text/plain，避免 CORS 預檢） */

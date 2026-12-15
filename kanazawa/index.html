@@ -1397,6 +1397,13 @@
         };
       } catch (e) { console.error('Kanazawa city could not be built', e); kzCity = null; }
     }
+    if (!kzCity) {
+      // make a missing street-data load visible instead of silently falling back to a straight road
+      const w = document.createElement('div');
+      w.textContent = '⚠️ 金澤街景資料沒有載入，目前是直線備用賽道。請重新整理頁面。';
+      w.style.cssText = 'position:fixed;left:50%;bottom:12px;transform:translateX(-50%);z-index:60;background:#b91c1c;color:#fff;font:700 13px sans-serif;padding:8px 12px;border-radius:10px;max-width:92vw;text-align:center';
+      document.body.appendChild(w);
+    }
 
     // ===== 10. Game State =====
     const SPAWN_Z = 14.5;
