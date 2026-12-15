@@ -422,8 +422,9 @@
     }
 
     // ===== Sound effects =====
-    function playSfx(type) {
+    function playSfx(type, gain) {
       if (!isSfxOn) return;
+      const g = gain === undefined ? 1 : gain;
       ensureAudio();
       if (!audioCtx) return;
       const t = audioCtx.currentTime + 0.005, d = sfxGain;
@@ -436,7 +437,11 @@
         case 'combo': [784, 988, 1175, 1568].forEach((f, i) => tone(d, pulseWave2, f, t + i * 0.05, 0.08, 0.1)); break;
         case 'shield': [523.25, 783.99, 1046.5, 1567.98].forEach((f, i) => tone(d, 'triangle', f, t + i * 0.07, 0.14, 0.16)); break;
         case 'shieldbreak': noise(d, t, 0.35, 0.3, 'highpass', 2500); tone(d, 'square', 900, t, 0.3, 0.08, 200); break;
-        case 'taiko': [0, 0.28, 0.56, 0.7, 0.84].forEach((o, i) => { const big = i !== 3; tone(d, 'sine', big ? 120 : 160, t + o, big ? 0.32 : 0.16, big ? 0.55 : 0.32, big ? 48 : 70); noise(d, t + o, 0.08, big ? 0.22 : 0.12, 'lowpass', 600); }); noise(d, t + 1.05, 0.05, 0.12, 'highpass', 3000); noise(d, t + 1.12, 0.05, 0.12, 'highpass', 3000); break;
+        // taiko: a low body plus a mid "skin" tone and a slap, so the hit is heard on phone speakers too
+        case 'don': tone(d, 'sine', 160, t, 0.32, 0.55 * g, 75); tone(d, 'triangle', 320, t, 0.1, 0.3 * g, 190); noise(d, t, 0.08, 0.3 * g, 'bandpass', 900); break;
+        case 'doko': tone(d, 'sine', 210, t, 0.18, 0.36 * g, 105); tone(d, 'triangle', 420, t, 0.07, 0.2 * g, 250); noise(d, t, 0.05, 0.2 * g, 'bandpass', 1200); break;
+        case 'ka': noise(d, t, 0.04, 0.28 * g, 'highpass', 2800); tone(d, 'square', 1900, t, 0.03, 0.06 * g); break;
+        case 'taiko': [[0, 'don'], [0.28, 'don'], [0.56, 'doko'], [0.7, 'doko'], [0.84, 'don'], [1.08, 'ka'], [1.16, 'ka']].forEach(([o, k]) => setTimeout(() => playSfx(k, g), o * 1000)); break;
         case 'cheer': noise(d, t, 0.6, 0.12, 'bandpass', 1400); [659, 784, 988].forEach((f, i) => tone(d, pulseWave, f, t + 0.05 + i * 0.07, 0.1, 0.08)); break;
         case 'km': tone(d, 'triangle', 1318.5, t, 0.08, 0.1); tone(d, 'triangle', 1760, t + 0.09, 0.12, 0.1); break;
         case 'warn': tone(d, 'square', 880, t, 0.1, 0.06); tone(d, 'square', 880, t + 0.16, 0.1, 0.06); break;
@@ -1418,7 +1423,9 @@
         pampasClusters.forEach((p) => world.remove(p.group));
         const _render = renderer.render.bind(renderer);
         renderer.render = function (sc, cam) {
-          kzCity.bend({ km: distKm, ultra: ultraMode, lists: [obstacles, supplies, props], runner, camera, target: camState.target,
+          const inStadium = !!(finishScene && finishScene.stadium);
+          kzCity.group.visible = !inStadium;   // inside the stadium the real streets give way to the track
+          kzCity.bend({ km: distKm, ultra: ultraMode, stadium: inStadium, lists: [obstacles, supplies, props], runner, camera, target: camState.target,
             treeColor: STAGES[Math.min(stageIdx, STAGES.length - 1)].tree });
           try { _render(sc, cam); } finally { kzCity.unbend(); }
         };
@@ -1818,7 +1825,7 @@
     const finishTapeMat = regMat(new THREE.MeshStandardMaterial({ color: '#ef4444', roughness: 0.45 }));
     const standMat = regMat(new THREE.MeshStandardMaterial({ color: '#94a3b8', roughness: 0.85 }));
     const standSeatMat = regMat(new THREE.MeshStandardMaterial({ color: '#1d4ed8', roughness: 0.7 }));
-    const trackMat = regMat(new THREE.MeshStandardMaterial({ color: '#c2410c', roughness: 0.92, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+    const trackMat = regMat(new THREE.MeshStandardMaterial({ color: '#c2410c', roughness: 0.92 }));
     const laneMat = regMat(new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.7, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
     const staffMat = regMat(new THREE.MeshStandardMaterial({ color: '#facc15', roughness: 0.6 }));
     const finishLineMat = (() => {
@@ -1834,6 +1841,8 @@
     const crowdBodyMat = regMat(new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.6 }));
     const crowdFlagMat = regMat(new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.6, side: THREE.DoubleSide }));
     const confettiMat = regMat(new THREE.MeshBasicMaterial({ color: '#ffffff', side: THREE.DoubleSide }));
+    const stadiumGrassMat = regMat(new THREE.MeshStandardMaterial({ color: '#4d9a3a', roughness: 0.95 }));
+    const floodMat = regMat(new THREE.MeshStandardMaterial({ color: '#f8fafc', emissive: '#fef9c3', emissiveIntensity: 0.6, roughness: 0.4 }));
     const FINISH_COAST = 3.2;               // seconds of victory run after breaking the tape
     let finishScene = null, finishFx = null, confetti = null;
     const _fm = new THREE.Matrix4(), _fq = new THREE.Quaternion(), _fs = new THREE.Vector3(1, 1, 1), _fp = new THREE.Vector3(), _fe = new THREE.Euler(0, 0, 0, 'YXZ'), _fc = new THREE.Color();
@@ -1881,12 +1890,19 @@
 
     function spawnFinishArch() {
       const g = buildArch(2.6, 0.38, archBlue, archWhite, { text: 'FINISH 42.195K', bg: '#1d4ed8', fg: '#ffffff' });
-      // stadium track with lane lines, and the checkered finish line
-      const track = new THREE.Mesh(new THREE.PlaneGeometry(6.4, 46), trackMat);
-      track.rotation.x = -Math.PI / 2; track.position.set(0, 0.004, 1); track.receiveShadow = true; g.add(track);   // runs on past the line for the victory run
-      [-3.1, -1.85, -0.62, 0.62, 1.85, 3.1].forEach((x) => {
-        const ln = new THREE.Mesh(new THREE.PlaneGeometry(0.05, 46), laneMat);
-        ln.rotation.x = -Math.PI / 2; ln.position.set(x, 0.008, 1); g.add(ln);
+      // the stadium: infield grass, a long straight of red track with lanes, floodlights; the city is hidden meanwhile
+      const infield = new THREE.Mesh(new THREE.PlaneGeometry(90, 170), stadiumGrassMat);
+      infield.rotation.x = -Math.PI / 2; infield.position.set(0, -0.02, -15); infield.receiveShadow = true; g.add(infield);
+      const track = new THREE.Mesh(new THREE.PlaneGeometry(7.4, 120), trackMat);
+      track.rotation.x = -Math.PI / 2; track.position.set(0, 0.0, -10); track.receiveShadow = true; g.add(track);
+      [-3.6, -2.4, -1.2, 0, 1.2, 2.4, 3.6].forEach((x) => {
+        const ln = new THREE.Mesh(new THREE.PlaneGeometry(0.05, 120), laneMat);
+        ln.rotation.x = -Math.PI / 2; ln.position.set(x, 0.01, -10); g.add(ln);
+      });
+      [[-7.5, -30], [7.5, -30], [-7.5, 6], [7.5, 6]].forEach(([x, z]) => {
+        gMesh(g, new THREE.CylinderGeometry(0.12, 0.16, 7, 8), standMat, x, 3.5, z);
+        const lamp = gMesh(g, new THREE.BoxGeometry(1.4, 0.8, 0.3), floodMat, x - Math.sign(x) * 0.2, 7.2, z);
+        lamp.rotation.y = Math.sign(x) * 0.5;
       });
       const line = new THREE.Mesh(new THREE.PlaneGeometry(6.2, 0.5), finishLineMat);
       line.rotation.x = -Math.PI / 2; line.position.y = 0.012; g.add(line);
@@ -1901,12 +1917,12 @@
         return piv;
       });
       // grandstands (the camera side is kept short so it never blocks the view)
-      const crowds = [buildGrandstand(g, -1, -17, 3), buildGrandstand(g, 1, -17, -2)];
+      const crowds = [buildGrandstand(g, -1, -34, 3), buildGrandstand(g, 1, -34, -2)];
       const b1 = signBoard(['\u91d1\u6ca2\u30de\u30e9\u30bd\u30f3  FINISH'], { bg: '#1d4ed8', fg: '#ffffff', border: '#facc15', w: 1024, h: 160 }, 4.2, 0.66, 2.3);
       b1.position.set(-5.7, 0, -8); b1.rotation.y = Math.PI / 2; g.add(b1);
       const b2 = signBoard(['\u5b8c\u8d70\u304a\u3081\u3067\u3068\u3046\uff01'], { bg: '#fff1f2', fg: '#be123c', border: '#be123c', w: 1024, h: 160 }, 3.6, 0.6, 2.3);
       b2.position.set(5.7, 0, -11); b2.rotation.y = -Math.PI / 2; g.add(b2);
-      finishScene = { group: g, crowds, tape, t: 0 };
+      finishScene = { group: g, crowds, tape, t: 0, stadium: true };
       addProp(g);
       // the stadium roars as you run in
       [0, 700, 1500, 2300].forEach((ms) => setTimeout(() => { if (phase === 'running') playSfx('cheer'); }, ms));
@@ -2457,6 +2473,12 @@
     function continueUltra() {
       ultraMode = true;
       finishFx = null;
+      if (finishScene) {                     // leave the stadium: back to the real streets
+        const i = props.findIndex((pr) => pr.group === finishScene.group);
+        if (i >= 0) props.splice(i, 1);
+        world.remove(finishScene.group);
+        finishScene = null;
+      }
       finishOverlay.classList.add('hidden');
       phase = 'running';
       setPlayUI();
@@ -3116,7 +3138,7 @@
       if (!ultraMode && !finishSpawned && distKm >= MARATHON - lead) {
         finishSpawned = true;
         spawnFinishArch();
-        announce('🏁 終點就在前方！', '衝啊！', 1500);
+        announce('🏟️ 進入西部綠地公園田徑場', '終點就在前方，衝啊！', 1800);
       }
     }
 
@@ -3329,6 +3351,17 @@
             });
             const hit = Math.max(0, Math.sin(beat * 0.5));
             tk.big.scale.setScalar(2.3 * (1 + Math.pow(hit, 8) * 0.04));
+            // a drum sounds every time a stick comes down; louder as you get closer
+            const n = Math.floor((beat - Math.PI / 2) / Math.PI);
+            if (tk.lastN === undefined) tk.lastN = n;
+            if (n !== tk.lastN) {
+              tk.lastN = n;
+              const vol = Math.max(0, 1 - Math.abs(pr.group.position.z - 1) / 22);
+              if (vol > 0.05) {
+                playSfx(n % 4 === 0 ? 'don' : 'doko', 0.35 + vol * 0.65);
+                if (n % 8 === 7) setTimeout(() => playSfx('ka', 0.35 + vol * 0.65), 110);
+              }
+            }
           }
           if (pr.group.userData.geisha) {
             pr.group.userData.geisha.forEach((d) => {
