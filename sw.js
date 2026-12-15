@@ -1,5 +1,5 @@
 /* 馬拉松跑者 — service worker: offline play after first visit */
-const VERSION = 'v3';
+const VERSION = 'v4';
 const SHELL = `shell-${VERSION}`;
 const RUNTIME = `runtime-${VERSION}`;
 const SHELL_FILES = ['./', './index.html', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png'];
@@ -27,9 +27,9 @@ self.addEventListener('fetch', (e) => {
     e.respondWith(
       fetch(req).then((res) => {
         const copy = res.clone();
-        caches.open(SHELL).then((c) => c.put('./index.html', copy));
+        caches.open(SHELL).then((c) => c.put(req.url.replace(/[?#].*$/, ''), copy));   // per page: root game and kanazawa/ are cached separately
         return res;
-      }).catch(() => caches.match('./index.html'))
+      }).catch(() => caches.match(req.url.replace(/[?#].*$/, '')).then((r) => r || caches.match('./index.html')))
     );
     return;
   }
