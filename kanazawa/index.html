@@ -98,6 +98,7 @@
 
       <button id="btn-music" class="px-2 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-medium transition" title="背景音樂開關">🎵<span class="hidden sm:inline"> 音樂</span></button>
       <button id="btn-sfx" class="px-2 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-medium transition" title="音效開關">🔊<span class="hidden sm:inline"> 音效</span></button>
+      <button id="btn-fullscreen" class="px-2 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-medium transition" title="全螢幕">⛶<span class="hidden sm:inline"> 全螢幕</span></button>
       <button id="btn-wire" class="hidden sm:inline-block px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-medium transition">線框模式</button>
     </div>
   </header>
@@ -215,6 +216,7 @@
         </div>
         <button id="btn-start" class="w-full py-3.5 rounded-xl bg-gradient-to-b from-emerald-400 to-emerald-600 hover:from-emerald-300 text-slate-950 font-black text-lg transition shadow-[0_5px_0_#065f46] active:translate-y-1 active:shadow-[0_1px_0_#065f46]">▶ 開始跑</button>
         <button id="btn-install" class="hidden mt-2 w-full py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 font-bold text-xs">📲 安裝成 App（加到主畫面）</button>
+        <p id="fs-tip" class="hidden mt-2 text-[11px] leading-snug text-amber-300">📱 iPhone 的 Safari 不支援網頁全螢幕：按「分享」→「加入主畫面」，從主畫面圖示開啟就是全螢幕。</p>
         <p id="install-hint" class="hidden mt-2 text-[11px] leading-relaxed text-slate-400 bg-slate-800/70 rounded-lg p-2 text-left"></p>
       </div>
     </div>
@@ -1787,10 +1789,148 @@
         addProp(g);
       });
     }
+    // ===== Finish: stadium track, grandstands full of fans, finish tape, confetti =====
+    const finishTapeMat = regMat(new THREE.MeshStandardMaterial({ color: '#ef4444', roughness: 0.45 }));
+    const standMat = regMat(new THREE.MeshStandardMaterial({ color: '#94a3b8', roughness: 0.85 }));
+    const standSeatMat = regMat(new THREE.MeshStandardMaterial({ color: '#1d4ed8', roughness: 0.7 }));
+    const trackMat = regMat(new THREE.MeshStandardMaterial({ color: '#c2410c', roughness: 0.92, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+    const laneMat = regMat(new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.7, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
+    const staffMat = regMat(new THREE.MeshStandardMaterial({ color: '#facc15', roughness: 0.6 }));
+    const finishLineMat = (() => {
+      const c = document.createElement('canvas'); c.width = 128; c.height = 16;
+      const x = c.getContext('2d');
+      for (let i = 0; i < 16; i++) for (let j = 0; j < 2; j++) { x.fillStyle = (i + j) % 2 ? '#111827' : '#ffffff'; x.fillRect(i * 8, j * 8, 8, 8); }
+      const t = new THREE.CanvasTexture(c); t.magFilter = THREE.NearestFilter;
+      return regMat(new THREE.MeshStandardMaterial({ map: t, roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 }));
+    })();
+    const crowdBodyGeo = new THREE.CylinderGeometry(0.15, 0.19, 0.48, 8);
+    const crowdHeadGeo = new THREE.SphereGeometry(0.15, 10, 8);
+    const crowdFlagGeo = new THREE.PlaneGeometry(0.32, 0.2);
+    const crowdBodyMat = regMat(new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.6 }));
+    const crowdFlagMat = regMat(new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.6, side: THREE.DoubleSide }));
+    const confettiMat = regMat(new THREE.MeshBasicMaterial({ color: '#ffffff', side: THREE.DoubleSide }));
+    const FINISH_COAST = 3.2;               // seconds of victory run after breaking the tape
+    let finishScene = null, finishFx = null, confetti = null;
+    const _fm = new THREE.Matrix4(), _fq = new THREE.Quaternion(), _fs = new THREE.Vector3(1, 1, 1), _fp = new THREE.Vector3(), _fe = new THREE.Euler(0, 0, 0, 'YXZ'), _fc = new THREE.Color();
+
+    function buildGrandstand(parent, side, zA, zB) {
+      const len = zB - zA, zc = (zA + zB) / 2, tiers = 3;
+      for (let k = 0; k < tiers; k++) {
+        const h = 0.32 + k * 0.36, x = side * (3.4 + k * 0.72);
+        kzBox(parent, standMat, 0.72, h, len, x, h / 2, zc);
+        kzBox(parent, standSeatMat, 0.72, 0.05, len, x, h + 0.025, zc);
+      }
+      kzBox(parent, standSeatMat, 0.12, 2.3, len, side * 5.6, 1.15, zc);    // back wall
+      const per = Math.floor(len / 0.6), n = per * tiers;
+      const bodies = new THREE.InstancedMesh(crowdBodyGeo, crowdBodyMat, n);
+      const heads = new THREE.InstancedMesh(crowdHeadGeo, skinMat, n);
+      const flags = new THREE.InstancedMesh(crowdFlagGeo, crowdFlagMat, n);
+      const seats = [];
+      for (let k = 0; k < tiers; k++) {
+        for (let i = 0; i < per; i++) {
+          const idx = seats.length;
+          seats.push({ x: side * (3.4 + k * 0.72) + (Math.random() - 0.5) * 0.15, y: 0.32 + k * 0.36 + 0.05,
+            z: zA + 0.3 + i * 0.6 + (k % 2) * 0.22, ph: Math.random() * 6.3, sp: 0.75 + Math.random() * 0.6 });
+          bodies.setColorAt(idx, _fc.setHSL(Math.random(), 0.7, 0.55));
+          flags.setColorAt(idx, _fc.setHSL([0, 0.6, 0.13, 0.95][idx % 4], 0.85, 0.55));
+        }
+      }
+      [bodies, heads, flags].forEach((m) => { m.castShadow = false; m.frustumCulled = false; parent.add(m); });
+      const crowd = { bodies, heads, flags, seats, side };
+      animateCrowd(crowd, 0, 1);
+      return crowd;
+    }
+    function animateCrowd(c, t, excite) {
+      for (let i = 0; i < c.seats.length; i++) {
+        const st = c.seats[i];
+        const w = t * 6 * st.sp + st.ph;
+        const hop = Math.max(0, Math.sin(w)) * 0.13 * excite;
+        _fq.identity();
+        _fp.set(st.x, st.y + 0.24 + hop, st.z); c.bodies.setMatrixAt(i, _fm.compose(_fp, _fq, _fs));
+        _fp.y += 0.39; c.heads.setMatrixAt(i, _fm.compose(_fp, _fq, _fs));
+        _fe.set(0, Math.PI / 2, Math.sin(w * 1.4) * 0.55); _fq.setFromEuler(_fe);
+        _fp.set(st.x - c.side * 0.06, st.y + 0.95 + hop + Math.sin(w * 1.4) * 0.06, st.z + 0.18); c.flags.setMatrixAt(i, _fm.compose(_fp, _fq, _fs));
+      }
+      c.bodies.instanceMatrix.needsUpdate = true; c.heads.instanceMatrix.needsUpdate = true; c.flags.instanceMatrix.needsUpdate = true;
+    }
+
     function spawnFinishArch() {
       const g = buildArch(2.6, 0.38, archBlue, archWhite, { text: 'FINISH 42.195K', bg: '#1d4ed8', fg: '#ffffff' });
+      // stadium track with lane lines, and the checkered finish line
+      const track = new THREE.Mesh(new THREE.PlaneGeometry(6.4, 46), trackMat);
+      track.rotation.x = -Math.PI / 2; track.position.set(0, 0.004, 1); track.receiveShadow = true; g.add(track);   // runs on past the line for the victory run
+      [-3.1, -1.85, -0.62, 0.62, 1.85, 3.1].forEach((x) => {
+        const ln = new THREE.Mesh(new THREE.PlaneGeometry(0.05, 46), laneMat);
+        ln.rotation.x = -Math.PI / 2; ln.position.set(x, 0.008, 1); g.add(ln);
+      });
+      const line = new THREE.Mesh(new THREE.PlaneGeometry(6.2, 0.5), finishLineMat);
+      line.rotation.x = -Math.PI / 2; line.position.y = 0.012; g.add(line);
+      // finish tape held by two staff members
+      const tape = [-1, 1].map((s) => {
+        const piv = new THREE.Group(); piv.position.set(s * 1.75, 1.02, 0); g.add(piv);
+        const m = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.07, 0.02), finishTapeMat); m.position.x = -s * 0.875; piv.add(m);
+        const staff = new THREE.Group(); staff.position.set(s * 1.95, 0, 0); g.add(staff);
+        gMesh(staff, new THREE.CylinderGeometry(0.16, 0.2, 0.8, 10), staffMat, 0, 0.55, 0);
+        gMesh(staff, new THREE.SphereGeometry(0.17, 12, 10), skinMat, 0, 1.12, 0);
+        gMesh(staff, new THREE.CylinderGeometry(0.05, 0.05, 0.4, 6), staffMat, -s * 0.2, 0.95, 0).rotation.z = s * 1.2;
+        return piv;
+      });
+      // grandstands (the camera side is kept short so it never blocks the view)
+      const crowds = [buildGrandstand(g, -1, -17, 3), buildGrandstand(g, 1, -17, -2)];
+      const b1 = signBoard(['\u91d1\u6ca2\u30de\u30e9\u30bd\u30f3  FINISH'], { bg: '#1d4ed8', fg: '#ffffff', border: '#facc15', w: 1024, h: 160 }, 4.2, 0.66, 2.3);
+      b1.position.set(-5.7, 0, -8); b1.rotation.y = Math.PI / 2; g.add(b1);
+      const b2 = signBoard(['\u5b8c\u8d70\u304a\u3081\u3067\u3068\u3046\uff01'], { bg: '#fff1f2', fg: '#be123c', border: '#be123c', w: 1024, h: 160 }, 3.6, 0.6, 2.3);
+      b2.position.set(5.7, 0, -11); b2.rotation.y = -Math.PI / 2; g.add(b2);
+      finishScene = { group: g, crowds, tape, t: 0 };
       addProp(g);
+      // the stadium roars as you run in
+      [0, 700, 1500, 2300].forEach((ms) => setTimeout(() => { if (phase === 'running') playSfx('cheer'); }, ms));
       for (let i = 0; i < 2; i++) setTimeout(() => { if (phase === 'running') spawnCheerSquad(); }, 300 + i * 500);
+    }
+
+    function startFinishCelebration(finishSim) {
+      finishFx = { t: 0 };
+      announce('\ud83c\udfc1 \u885d\u7dda\uff01', bibLabel() + playerName + ' \u5b8c\u8cfd ' + fmtTime(finishSim), 2600);
+      [0, 350, 800, 1400].forEach((ms) => setTimeout(() => playSfx('cheer'), ms));
+      // confetti burst around the runner
+      if (confetti) world.remove(confetti.mesh);
+      const n = 180, mesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.09, 0.14), confettiMat, n);
+      const bits = [];
+      for (let i = 0; i < n; i++) {
+        bits.push({ x: (Math.random() - 0.5) * 7, y: 2.2 + Math.random() * 3.5, z: -4 + Math.random() * 7,
+          vy: 0.7 + Math.random() * 0.9, sw: Math.random() * 6.3, rx: Math.random() * 6, ry: Math.random() * 6 });
+        mesh.setColorAt(i, _fc.setHSL(Math.random(), 0.9, 0.6));
+      }
+      mesh.frustumCulled = false;
+      world.add(mesh);
+      confetti = { mesh, bits, t: 0 };
+    }
+
+    function updateFinishScene(dt) {
+      if (finishScene && finishScene.group.parent) {
+        finishScene.t += dt;
+        const excite = phase === 'finished' ? 1.8 : 1;
+        finishScene.crowds.forEach((c) => animateCrowd(c, finishScene.t, excite));
+        if (finishFx) {             // tape snaps and both halves swing back toward the staff
+          const k = Math.min(1, finishFx.t / 0.6);
+          finishScene.tape.forEach((piv, i) => {
+            const s = i === 0 ? -1 : 1;
+            piv.rotation.y = s * k * 1.35;
+            piv.rotation.z = -s * k * 0.9;
+          });
+        }
+      } else finishScene = null;
+      if (confetti) {
+        confetti.t += dt;
+        confetti.bits.forEach((b, i) => {
+          b.y -= b.vy * dt; b.sw += dt * 3;
+          _fp.set(b.x + Math.sin(b.sw) * 0.25, Math.max(0.02, b.y), b.z + Math.cos(b.sw * 0.7) * 0.2);
+          _fe.set(b.rx + confetti.t * 4, b.ry + confetti.t * 3, 0); _fq.setFromEuler(_fe);
+          confetti.mesh.setMatrixAt(i, _fm.compose(_fp, _fq, _fs));
+        });
+        confetti.mesh.instanceMatrix.needsUpdate = true;
+        if (confetti.t > 7) { world.remove(confetti.mesh); confetti = null; }
+      }
     }
 
     // ===== 13b. Kanazawa landmarks (block props along the real course) =====
@@ -2284,13 +2424,14 @@
       $('finish-pace').textContent = fmtPace(finishSim / MARATHON);
       $('finish-records').textContent = msgs.length ? '🎉 刷新個人紀錄：' + msgs.join('、') : '';
       $('finish-sub').textContent = bibLabel() + playerName + ' · 42.195K';
-      finishOverlay.classList.remove('hidden');
+      startFinishCelebration(finishSim);   // break the tape, crowd + confetti; the result card shows after the victory run
       lastFinishSim = finishSim;
       submitToLeaderboard('finish-lb', { finished: true, time: finishSim });
     }
 
     function continueUltra() {
       ultraMode = true;
+      finishFx = null;
       finishOverlay.classList.add('hidden');
       phase = 'running';
       setPlayUI();
@@ -2303,7 +2444,8 @@
       clearList(obstacles); clearList(supplies); clearList(props);
       score = 0; dodgedCount = 0; supplyCount = 0; currentLevel = 1; stageIdx = 0;
       distKm = 0; gameTime = 0; simTime = 0; lastKmSim = 0; lastKmInt = 0;
-      ultraMode = false; finishSpawned = false;
+      ultraMode = false; finishSpawned = false; finishFx = null; finishScene = null;
+      if (confetti) { world.remove(confetti.mesh); confetti = null; }
       comboStreak = 0; maxCombo = 0; comboMult = 1;
       hasShield = false; invulnTimer = 0; shieldTimer = 22;
       slopeFactor = 1; slopeTarget = 1; slopeTilt = 0; world.rotation.x = 0;
@@ -3193,6 +3335,19 @@
         clockTime += dt * 0.55;
       }
 
+      // Victory run through the finish: keep running (slowing down) past the crowd, then show the result card
+      if (phase === 'finished' && finishFx && finishFx.t < FINISH_COAST) {
+        finishFx.t += dt;
+        const v = Math.max(0, 1 - finishFx.t / FINISH_COAST);
+        const ds = dt * 4.6 * animSpeed * (0.3 + 0.7 * v);
+        clockTime += dt * animSpeed * (0.45 + 0.55 * v);
+        distKm += ds * KZ_UNIT_KM;
+        props.forEach((pr) => { pr.group.position.z -= ds; });
+        supplies.forEach((sp) => { sp.group.position.z -= ds; });
+        if (finishFx.t >= FINISH_COAST) finishOverlay.classList.remove('hidden');
+      }
+      updateFinishScene(dt);
+
       // ===== Runner pose =====
       const cycle = clockTime * 6.5;
       const stride = Math.sin(cycle);
@@ -3232,6 +3387,12 @@
         leftLeg.knee.rotation.x = Math.max(0.08, Math.sin(cycle + Math.PI + 0.8) * 0.95 + 0.45);
       }
 
+      if (phase === 'finished' && finishFx) {      // victory pose: both arms up
+        rightArm.shoulder.rotation.x = -2.9; rightArm.shoulder.rotation.z = -0.5; rightArm.elbow.rotation.x = -0.15;
+        leftArm.shoulder.rotation.x = -2.9; leftArm.shoulder.rotation.z = 0.5; leftArm.elbow.rotation.x = -0.15;
+        torsoGroup.rotation.x = -0.1;
+        headGroup.rotation.x = -0.15;
+      } else headGroup.rotation.x = 0;
       updateHairSway(cycle, !isGrounded);
       const shadowScale = Math.max(0.35, (1.0 - Math.abs(Math.sin(cycle)) * 0.12) * (1.0 - jumpY * 0.28));
       shadowDisc.scale.set(shadowScale, shadowScale, 1);
@@ -3527,5 +3688,36 @@
     setSfxOn(true);
     setPlayUI();
   </script>
+<script>
+  // ===== 手機全螢幕：按「開始跑」或第一次點畫面時自動進入全螢幕（瀏覽器規定必須由點擊觸發） =====
+  (function () {
+    const el = document.documentElement;
+    const req = el.requestFullscreen || el.webkitRequestFullscreen;
+    const exitFs = document.exitFullscreen || document.webkitExitFullscreen;
+    const canFs = !!req && !!(document.fullscreenEnabled || document.webkitFullscreenEnabled);
+    const isFs = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
+    const standalone = matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches || navigator.standalone === true;
+    const mobile = matchMedia('(pointer: coarse)').matches;
+    function enter() {
+      if (!canFs || isFs()) return;
+      try { const p = req.call(el, { navigationUI: 'hide' }); if (p && p.catch) p.catch(() => {}); } catch (e) { /* not allowed here */ }
+    }
+    if (mobile && canFs && !standalone) {
+      document.addEventListener('pointerup', enter, { capture: true, once: true });
+      const start = document.getElementById('btn-start');
+      if (start) start.addEventListener('click', enter, { capture: true });
+    }
+    const btn = document.getElementById('btn-fullscreen');
+    if (btn) {
+      if (!canFs) btn.classList.add('hidden');
+      const upd = () => { btn.firstChild.textContent = isFs() ? '🗗' : '⛶'; btn.title = isFs() ? '離開全螢幕' : '全螢幕'; };
+      btn.addEventListener('click', () => { if (isFs()) exitFs.call(document); else enter(); });
+      document.addEventListener('fullscreenchange', upd);
+      document.addEventListener('webkitfullscreenchange', upd);
+    }
+    const tip = document.getElementById('fs-tip');
+    if (tip && /iPhone|iPod/.test(navigator.userAgent) && !standalone && !canFs) tip.classList.remove('hidden');
+  })();
+</script>
 </body>
 </html>
