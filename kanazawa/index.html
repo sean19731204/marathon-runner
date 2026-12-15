@@ -173,6 +173,23 @@
         <div class="text-4xl mb-2">🏃‍♂️</div>
         <h2 class="text-2xl font-black text-white">馬拉松跑者 · 金澤賽道</h2>
         <p class="text-sm text-emerald-300 font-bold mb-3">金澤賽道 · 依你 10/25 的 GPS 軌跡重現</p>
+        <p class="text-[11px] text-slate-400 font-bold mb-1 text-left">🏁 選擇賽道</p>
+        <div id="course-select" class="grid grid-cols-2 gap-1 p-1 mb-3 rounded-xl bg-slate-800 border border-slate-700 text-sm font-bold">
+          <a href="../" class="py-2 rounded-lg leading-tight text-slate-300 hover:text-white hover:bg-slate-700/60" data-course="classic">🏙️ 經典賽道<br><span class="text-[10px] font-semibold opacity-80">河濱 · 市區 · 夜景</span></a>
+          <a href="#" class="py-2 rounded-lg leading-tight bg-sky-500 text-slate-950" data-course="kanazawa" aria-current="page" onclick="return false">🗾 金澤賽道<br><span class="text-[10px] font-semibold opacity-80">真實街景 · GPS 路線</span></a>
+        </div>
+        <script>
+          // Apps Script 版：網頁跑在 googleusercontent 的框架裡，賽道連結改指向 /exec 網址並在整個分頁開啟
+          (function () {
+            if (!/(googleusercontent|script\.google)\.com$/.test(location.hostname)) return;
+            var EXEC = 'https://script.google.com/macros/s/AKfycbwRXgndVCP2SEGy2mqcFr-B1T5J14ka1DwEk4wnJCwiZMFVlyJWYYdqzhgcaJjawc-rRA/exec';
+            document.querySelectorAll('#course-select a[data-course]').forEach(function (a) {
+              if (a.getAttribute('aria-current')) return;
+              a.href = EXEC + (a.getAttribute('data-course') === 'kanazawa' ? '?course=kanazawa' : '');
+              a.target = '_top';
+            });
+          })();
+        </script>
         <ul class="text-left text-xs text-slate-300 space-y-1 mb-4 bg-slate-800/70 rounded-xl p-3 border border-slate-700/60">
           <li>⬆️ <b>跳躍</b>越過三角錐、欄架（可二段跳）</li>
           <li>⬇️ <b>滑行</b>鑽過充氣拱門、加油布條</li>
@@ -1379,6 +1396,13 @@
           try { _render(sc, cam); } finally { kzCity.unbend(); }
         };
       } catch (e) { console.error('Kanazawa city could not be built', e); kzCity = null; }
+    }
+    if (!kzCity) {
+      // make a missing street-data load visible instead of silently falling back to a straight road
+      const w = document.createElement('div');
+      w.textContent = '⚠️ 金澤街景資料沒有載入，目前是直線備用賽道。請重新整理頁面。';
+      w.style.cssText = 'position:fixed;left:50%;bottom:12px;transform:translateX(-50%);z-index:60;background:#b91c1c;color:#fff;font:700 13px sans-serif;padding:8px 12px;border-radius:10px;max-width:92vw;text-align:center';
+      document.body.appendChild(w);
     }
 
     // ===== 10. Game State =====
@@ -2791,7 +2815,8 @@
     let hudTimer = 0;
 
     function moveScenery(ds) {
-      if (!kzCity) roadTex.offset.y += ds / 4.0;
+      // fallback scenery only (no city): road plane is 48 units long, move the texture with the world toward -Z
+      if (!kzCity) roadTex.offset.y -= ds * roadTex.repeat.y / 48;
       roadLeaves.forEach((leaf) => {
         leaf.position.z -= ds;
         if (leaf.position.z < -18) { leaf.position.z = 8 + Math.random() * 4; leaf.position.x = (Math.random() - 0.5) * 6.4; }
