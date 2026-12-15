@@ -107,6 +107,7 @@
 
       <button id="btn-music" class="px-2 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-medium transition" title="背景音樂開關">🎵<span class="hidden sm:inline"> 音樂</span></button>
       <button id="btn-sfx" class="px-2 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-medium transition" title="音效開關">🔊<span class="hidden sm:inline"> 音效</span></button>
+      <button id="btn-fullscreen" class="px-2 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-medium transition" title="全螢幕">⛶<span class="hidden sm:inline"> 全螢幕</span></button>
       <button id="btn-wire" class="hidden sm:inline-block px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-medium transition">線框模式</button>
     </div>
   </header>
@@ -236,6 +237,7 @@
         </div>
         <button id="btn-start" class="w-full py-3.5 rounded-xl bg-gradient-to-b from-emerald-400 to-emerald-600 hover:from-emerald-300 text-slate-950 font-black text-lg transition shadow-[0_5px_0_#065f46] active:translate-y-1 active:shadow-[0_1px_0_#065f46]">▶ 開始跑</button>
         <button id="btn-install" class="hidden mt-2 w-full py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 font-bold text-xs">📲 安裝成 App（加到主畫面）</button>
+        <p id="fs-tip" class="hidden mt-2 text-[11px] leading-snug text-amber-300">📱 iPhone 的 Safari 不支援網頁全螢幕：按「分享」→「加入主畫面」，從主畫面圖示開啟就是全螢幕。</p>
         <p id="install-hint" class="hidden mt-2 text-[11px] leading-relaxed text-slate-400 bg-slate-800/70 rounded-lg p-2 text-left"></p>
       </div>
     </div>
@@ -3441,5 +3443,36 @@
     setSfxOn(true);
     setPlayUI();
   </script>
+<script>
+  // ===== 手機全螢幕：按「開始跑」或第一次點畫面時自動進入全螢幕（瀏覽器規定必須由點擊觸發） =====
+  (function () {
+    const el = document.documentElement;
+    const req = el.requestFullscreen || el.webkitRequestFullscreen;
+    const exitFs = document.exitFullscreen || document.webkitExitFullscreen;
+    const canFs = !!req && !!(document.fullscreenEnabled || document.webkitFullscreenEnabled);
+    const isFs = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
+    const standalone = matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches || navigator.standalone === true;
+    const mobile = matchMedia('(pointer: coarse)').matches;
+    function enter() {
+      if (!canFs || isFs()) return;
+      try { const p = req.call(el, { navigationUI: 'hide' }); if (p && p.catch) p.catch(() => {}); } catch (e) { /* not allowed here */ }
+    }
+    if (mobile && canFs && !standalone) {
+      document.addEventListener('pointerup', enter, { capture: true, once: true });
+      const start = document.getElementById('btn-start');
+      if (start) start.addEventListener('click', enter, { capture: true });
+    }
+    const btn = document.getElementById('btn-fullscreen');
+    if (btn) {
+      if (!canFs) btn.classList.add('hidden');
+      const upd = () => { btn.firstChild.textContent = isFs() ? '🗗' : '⛶'; btn.title = isFs() ? '離開全螢幕' : '全螢幕'; };
+      btn.addEventListener('click', () => { if (isFs()) exitFs.call(document); else enter(); });
+      document.addEventListener('fullscreenchange', upd);
+      document.addEventListener('webkitfullscreenchange', upd);
+    }
+    const tip = document.getElementById('fs-tip');
+    if (tip && /iPhone|iPod/.test(navigator.userAgent) && !standalone && !canFs) tip.classList.remove('hidden');
+  })();
+</script>
 </body>
 </html>

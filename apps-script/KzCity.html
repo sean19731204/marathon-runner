@@ -270,7 +270,7 @@
       const total = 42.195;
       let k = km;
       if (ultra && km > total) k = ((km - total) % total);
-      else k = Math.min(km, total);
+      else k = Math.min(km, total + 0.6);   // a little past the line for the victory run
       return (k / total) * geoLen;
     }
     function bend(o) {
