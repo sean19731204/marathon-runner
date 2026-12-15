@@ -1,7 +1,9 @@
 /**
  * 馬拉松跑者 3D 跳躍閃避 — Google Apps Script 網頁應用程式＋線上排行榜
  *
+ * 檔案：Code.gs、Index.html（經典賽道）、Kanazawa.html（金澤賽道，網址加 ?course=kanazawa）
  * 部署：部署 → 新增部署作業 → 類型「網頁應用程式」
+ * 更新：部署 → 管理部署作業 → 編輯 → 版本選「新版本」→ 部署（/exec 網址不變）
  *   執行身分：我　／　誰可以存取：任何人
  * 第一次有人送出成績時，會自動在你的 Google 雲端硬碟建立「馬拉松跑者排行榜」試算表。
  * 想先看到試算表，可在編輯器選擇函式 setup 按「執行」，網址會印在執行紀錄裡。
@@ -15,8 +17,10 @@ function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'top') {
     return json_(getTop({ name: e.parameter.name || '' }));
   }
-  return HtmlService.createHtmlOutputFromFile('Index')
-    .setTitle('馬拉松跑者 3D 跳躍閃避')
+  // ?course=kanazawa → 金澤賽道版（街景資料從 GitHub Pages 載入）
+  const kanazawa = e && e.parameter && e.parameter.course === 'kanazawa';
+  return HtmlService.createHtmlOutputFromFile(kanazawa ? 'Kanazawa' : 'Index')
+    .setTitle(kanazawa ? '馬拉松跑者 · 金澤賽道' : '馬拉松跑者 3D 跳躍閃避')
     .addMetaTag('viewport', 'width=device-width, initial-scale=1.0, viewport-fit=cover')
     .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
 }

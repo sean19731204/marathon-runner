@@ -194,9 +194,21 @@
         <p class="text-sm text-emerald-300 font-bold mb-3">挑戰 42.195K 全程馬拉松</p>
         <p class="text-[11px] text-slate-400 font-bold mb-1 text-left">🏁 選擇賽道</p>
         <div id="course-select" class="grid grid-cols-2 gap-1 p-1 mb-3 rounded-xl bg-slate-800 border border-slate-700 text-sm font-bold">
-          <a href="#" class="py-2 rounded-lg leading-tight bg-sky-500 text-slate-950" aria-current="page" onclick="return false">🏙️ 經典賽道<br><span class="text-[10px] font-semibold opacity-80">河濱 · 市區 · 夜景</span></a>
-          <a href="kanazawa/" class="py-2 rounded-lg leading-tight text-slate-300 hover:text-white hover:bg-slate-700/60">🗾 金澤賽道<br><span class="text-[10px] font-semibold opacity-80">真實街景 · GPS 路線</span></a>
+          <a href="#" class="py-2 rounded-lg leading-tight bg-sky-500 text-slate-950" data-course="classic" aria-current="page" onclick="return false">🏙️ 經典賽道<br><span class="text-[10px] font-semibold opacity-80">河濱 · 市區 · 夜景</span></a>
+          <a href="kanazawa/" class="py-2 rounded-lg leading-tight text-slate-300 hover:text-white hover:bg-slate-700/60" data-course="kanazawa">🗾 金澤賽道<br><span class="text-[10px] font-semibold opacity-80">真實街景 · GPS 路線</span></a>
         </div>
+        <script>
+          // Apps Script 版：網頁跑在 googleusercontent 的框架裡，賽道連結改指向 /exec 網址並在整個分頁開啟
+          (function () {
+            if (!/(googleusercontent|script\.google)\.com$/.test(location.hostname)) return;
+            var EXEC = 'https://script.google.com/macros/s/AKfycbwRXgndVCP2SEGy2mqcFr-B1T5J14ka1DwEk4wnJCwiZMFVlyJWYYdqzhgcaJjawc-rRA/exec';
+            document.querySelectorAll('#course-select a[data-course]').forEach(function (a) {
+              if (a.getAttribute('aria-current')) return;
+              a.href = EXEC + (a.getAttribute('data-course') === 'kanazawa' ? '?course=kanazawa' : '');
+              a.target = '_top';
+            });
+          })();
+        </script>
         <div class="grid grid-cols-2 gap-1 p-1 mb-3 rounded-xl bg-slate-800 border border-slate-700 text-sm font-bold">
           <button id="style-classic" class="style-btn py-2 rounded-lg">🎨 經典版</button>
           <button id="style-voxel" class="style-btn py-2 rounded-lg">▦ 方塊版</button>

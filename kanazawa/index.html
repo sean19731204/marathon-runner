@@ -175,9 +175,21 @@
         <p class="text-sm text-emerald-300 font-bold mb-3">金澤賽道 · 依你 10/25 的 GPS 軌跡重現</p>
         <p class="text-[11px] text-slate-400 font-bold mb-1 text-left">🏁 選擇賽道</p>
         <div id="course-select" class="grid grid-cols-2 gap-1 p-1 mb-3 rounded-xl bg-slate-800 border border-slate-700 text-sm font-bold">
-          <a href="../" class="py-2 rounded-lg leading-tight text-slate-300 hover:text-white hover:bg-slate-700/60">🏙️ 經典賽道<br><span class="text-[10px] font-semibold opacity-80">河濱 · 市區 · 夜景</span></a>
-          <a href="#" class="py-2 rounded-lg leading-tight bg-sky-500 text-slate-950" aria-current="page" onclick="return false">🗾 金澤賽道<br><span class="text-[10px] font-semibold opacity-80">真實街景 · GPS 路線</span></a>
+          <a href="../" class="py-2 rounded-lg leading-tight text-slate-300 hover:text-white hover:bg-slate-700/60" data-course="classic">🏙️ 經典賽道<br><span class="text-[10px] font-semibold opacity-80">河濱 · 市區 · 夜景</span></a>
+          <a href="#" class="py-2 rounded-lg leading-tight bg-sky-500 text-slate-950" data-course="kanazawa" aria-current="page" onclick="return false">🗾 金澤賽道<br><span class="text-[10px] font-semibold opacity-80">真實街景 · GPS 路線</span></a>
         </div>
+        <script>
+          // Apps Script 版：網頁跑在 googleusercontent 的框架裡，賽道連結改指向 /exec 網址並在整個分頁開啟
+          (function () {
+            if (!/(googleusercontent|script\.google)\.com$/.test(location.hostname)) return;
+            var EXEC = 'https://script.google.com/macros/s/AKfycbwRXgndVCP2SEGy2mqcFr-B1T5J14ka1DwEk4wnJCwiZMFVlyJWYYdqzhgcaJjawc-rRA/exec';
+            document.querySelectorAll('#course-select a[data-course]').forEach(function (a) {
+              if (a.getAttribute('aria-current')) return;
+              a.href = EXEC + (a.getAttribute('data-course') === 'kanazawa' ? '?course=kanazawa' : '');
+              a.target = '_top';
+            });
+          })();
+        </script>
         <ul class="text-left text-xs text-slate-300 space-y-1 mb-4 bg-slate-800/70 rounded-xl p-3 border border-slate-700/60">
           <li>⬆️ <b>跳躍</b>越過三角錐、欄架（可二段跳）</li>
           <li>⬇️ <b>滑行</b>鑽過充氣拱門、加油布條</li>

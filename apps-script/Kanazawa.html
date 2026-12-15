@@ -1,0 +1,3523 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f172a" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="馬拉松跑者" />
+  <link rel="manifest" href="https://sean19731204.github.io/marathon-runner/manifest.webmanifest" />
+  <link rel="icon" type="image/png" sizes="32x32" href="https://sean19731204.github.io/marathon-runner/icons/favicon-32.png" />
+  <link rel="apple-touch-icon" href="https://sean19731204.github.io/marathon-runner/icons/apple-touch-icon.png" />
+  <title>馬拉松跑者 · 金澤賽道（試玩）</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://sean19731204.github.io/marathon-runner/kanazawa/kz-data.js"></script>
+  <script src="https://sean19731204.github.io/marathon-runner/kanazawa/kz-city.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=DotGothic16&family=Inter:wght@400;500;600;700&family=Noto+Sans+TC:wght@500;700;900&display=swap');
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: 'Inter', 'Noto Sans TC', sans-serif;
+      background: #0f172a;
+      color: #f8fafc;
+    }
+    body { height: 100vh; height: 100dvh; }
+    #canvas-container {
+      width: 100%;
+      min-height: 0;
+      position: relative;
+      cursor: grab;
+      touch-action: none;
+    }
+    #canvas-container > canvas {
+      position: absolute;
+      inset: 0;
+      display: block;
+    }
+    #jump-wrap {
+      bottom: calc(1.25rem + env(safe-area-inset-bottom));
+      right: calc(1rem + env(safe-area-inset-right));
+    }
+    #slide-wrap {
+      bottom: calc(1.25rem + env(safe-area-inset-bottom));
+      left: calc(1rem + env(safe-area-inset-left));
+    }
+    #canvas-container:active { cursor: grabbing; }
+    .action-btn {
+      display: flex; align-items: center; gap: 0.4rem;
+      padding: 0.95rem 1.5rem; border-radius: 1rem; border-width: 1px;
+      font-weight: 900; font-size: 1.05rem; user-select: none; -webkit-user-select: none;
+      -webkit-tap-highlight-color: transparent; touch-action: none; transition: transform .08s;
+    }
+    .action-btn:active { transform: translateY(4px) scale(0.96); }
+    .hud-box { background: rgba(15,23,42,.8); backdrop-filter: blur(6px); border: 1px solid rgba(51,65,85,.7); border-radius: .75rem; padding: .3rem .65rem; box-shadow: 0 4px 12px rgba(0,0,0,.25); }
+    .hud-label { font-size: 10px; color: #94a3b8; font-weight: 600; line-height: 1.1; }
+    .hud-num { font-size: 1.05rem; font-weight: 900; font-family: ui-monospace, Menlo, monospace; line-height: 1.2; }
+    .rec-box { background: rgba(30,41,59,.8); border: 1px solid rgba(51,65,85,.6); border-radius: .75rem; padding: .5rem .4rem; }
+    .rec-label { font-size: 11px; color: #94a3b8; }
+    .rec-num { font-size: 1.05rem; font-weight: 900; font-family: ui-monospace, Menlo, monospace; }
+    .kbd { padding: 0 .35rem; border-radius: .25rem; background: #334155; color: #fff; font-family: ui-monospace, monospace; }
+  </style>
+</head>
+<body class="flex flex-col">
+  <!-- Top Control Bar -->
+  <header class="z-20 bg-slate-900/90 backdrop-blur border-b border-slate-800 px-3 sm:px-4 py-2 flex flex-wrap items-center justify-between gap-2 shrink-0">
+    <div class="flex items-center gap-2.5">
+      <span class="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-emerald-500/20 text-emerald-400 font-bold text-base">🏃</span>
+      <div>
+        <h1 class="text-sm sm:text-base font-semibold text-white leading-tight">馬拉松跑者 · 金澤賽道</h1>
+        <p class="hidden sm:block text-xs text-slate-400">實況野球 Q 版風格 · 金澤 GPS 實測賽道</p>
+      </div>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
+      <div class="inline-flex rounded-lg bg-slate-800 p-0.5 border border-slate-700 text-xs">
+        <button data-cam="angle" class="cam-btn px-2.5 py-1.5 rounded-md bg-sky-500 text-white font-medium transition">45° 立體</button>
+        <button data-cam="front" class="cam-btn px-2.5 py-1.5 rounded-md text-slate-300 hover:text-white font-medium transition">正面</button>
+        <button data-cam="side" class="cam-btn px-2.5 py-1.5 rounded-md text-slate-300 hover:text-white font-medium transition">側面</button>
+        <button data-cam="bib" class="cam-btn px-2.5 py-1.5 rounded-md text-slate-300 hover:text-white font-medium transition">號碼布特寫</button>
+      </div>
+
+      <div class="flex items-center gap-1.5 bg-slate-800 border border-slate-700 rounded-lg px-2 py-1 text-xs">
+        <span class="text-slate-400">配速</span>
+        <input id="speed-slider" type="range" min="0.6" max="2.2" step="0.1" value="1.0" class="w-14 sm:w-16 accent-sky-400 cursor-pointer" />
+        <span id="speed-val" class="font-mono text-slate-200 w-7">1.0x</span>
+      </div>
+
+      <button id="btn-play" class="px-2.5 py-1.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/30 text-xs font-medium transition flex items-center gap-1.5">
+        <span id="play-dot" class="w-2 h-2 rounded-full bg-slate-400"></span>
+        <span id="play-label">準備</span>
+      </button>
+
+      <button id="btn-music" class="px-2 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-medium transition" title="背景音樂開關">🎵<span class="hidden sm:inline"> 音樂</span></button>
+      <button id="btn-sfx" class="px-2 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-medium transition" title="音效開關">🔊<span class="hidden sm:inline"> 音效</span></button>
+      <button id="btn-wire" class="hidden sm:inline-block px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-medium transition">線框模式</button>
+    </div>
+  </header>
+
+  <!-- 3D Viewport -->
+  <div id="canvas-container" class="flex-1 relative">
+    <!-- HUD -->
+    <div id="hud" class="pointer-events-none absolute top-2.5 left-2.5 right-2.5 z-10 flex flex-col gap-1.5">
+      <div id="minimap" class="hud-box absolute right-0 top-[4.7rem] sm:top-0 p-1.5 flex flex-col items-center gap-1">
+        <div class="text-[10px] font-bold text-amber-200 leading-none">🗾 金澤賽道 GPS</div>
+        <canvas id="mm-canvas"></canvas>
+        <canvas id="mm-prof"></canvas>
+        <div id="mm-label" class="text-[10px] text-slate-300 leading-none w-[112px] truncate text-center"></div>
+        <div class="text-[9px] text-slate-500 leading-none">地圖 © OpenStreetMap 貢獻者</div>
+      </div>
+      <div class="flex items-stretch gap-1.5 flex-wrap">
+        <div class="hud-box">
+          <div class="hud-label">分數</div>
+          <div id="score-val" class="hud-num text-amber-300">0</div>
+        </div>
+        <div class="hud-box">
+          <div class="hud-label">距離</div>
+          <div class="hud-num text-sky-300"><span id="dist-val">0.00</span><span class="text-xs text-slate-400"> / 42.195K</span></div>
+        </div>
+        <div class="hud-box">
+          <div class="hud-label">比賽時間</div>
+          <div id="time-val" class="hud-num text-emerald-300">0:00:00</div>
+        </div>
+        <div class="hud-box hidden sm:block">
+          <div class="hud-label">最高分</div>
+          <div id="best-val" class="hud-num text-slate-200">0</div>
+        </div>
+      </div>
+      <div class="flex items-center gap-1.5 flex-wrap">
+        <div class="rounded-full bg-slate-900/80 border border-rose-500/40 px-2.5 py-0.5 text-xs font-bold text-rose-300"><span id="level-val">Lv.1</span> · <span id="stage-val">起跑區</span></div>
+        <div id="slope-badge" class="hidden rounded-full px-2.5 py-0.5 text-xs font-bold"></div>
+        <div id="combo-badge" class="opacity-0 transition-opacity duration-200 rounded-full bg-orange-500/90 text-slate-950 px-2.5 py-0.5 text-xs font-black">×1.0 COMBO</div>
+        <div id="shield-badge" class="hidden rounded-full bg-sky-400/90 text-slate-950 px-2.5 py-0.5 text-xs font-black">🛡️ 護盾</div>
+      </div>
+      <div class="flex justify-center">
+        <div id="bonus-popup" class="opacity-0 transition-all duration-300 bg-cyan-500/90 text-slate-950 font-black text-sm px-3 py-1 rounded-full shadow-lg">+100</div>
+      </div>
+    </div>
+
+    <!-- Center announcement -->
+    <div class="pointer-events-none absolute inset-x-0 top-[32%] z-10 flex justify-center px-4">
+      <div id="announce" class="opacity-0 scale-90 transition-all duration-300 text-center">
+        <div id="announce-title" class="text-2xl sm:text-4xl font-black text-white drop-shadow-[0_3px_0_rgba(15,23,42,0.85)]"></div>
+        <div id="announce-sub" class="mt-1 text-sm sm:text-base font-bold text-amber-200 drop-shadow-[0_2px_0_rgba(15,23,42,0.85)]"></div>
+      </div>
+    </div>
+
+    <!-- Bottom hint (desktop) -->
+    <div class="pointer-events-none absolute bottom-5 left-1/2 -translate-x-1/2 z-10 bg-slate-900/75 backdrop-blur border border-slate-700/70 rounded-xl px-3 py-2 text-xs text-slate-300 hidden md:block">
+      <kbd class="kbd">空白鍵</kbd>/<kbd class="kbd">↑</kbd> 跳躍（可二段跳）· <kbd class="kbd">↓</kbd>/<kbd class="kbd">S</kbd> 滑行 · 拖曳畫面旋轉視角
+    </div>
+
+    <!-- Action buttons -->
+    <div id="slide-wrap" class="absolute z-20">
+      <button id="btn-slide" class="action-btn bg-gradient-to-b from-sky-400 to-blue-600 text-white shadow-[0_6px_0_#1e3a8a,0_12px_24px_rgba(0,0,0,0.45)] active:shadow-[0_2px_0_#1e3a8a] border-sky-200/60">
+        <span>⬇️</span><span>滑行</span>
+      </button>
+    </div>
+    <div id="jump-wrap" class="absolute z-20">
+      <button id="btn-jump" class="action-btn bg-gradient-to-b from-amber-400 to-orange-500 text-slate-950 shadow-[0_6px_0_#b45309,0_12px_24px_rgba(0,0,0,0.45)] active:shadow-[0_2px_0_#b45309] border-amber-200/60">
+        <span>⬆️</span><span>跳躍</span>
+      </button>
+    </div>
+
+    <!-- Start Overlay -->
+    <div id="start-overlay" class="absolute inset-0 z-30 bg-slate-950/55 backdrop-blur-sm flex items-center justify-center p-4">
+      <div class="bg-slate-900/95 border border-slate-700 rounded-2xl p-5 max-w-sm w-full max-h-full overflow-y-auto text-center shadow-2xl">
+        <div class="text-4xl mb-2">🏃‍♂️</div>
+        <h2 class="text-2xl font-black text-white">馬拉松跑者 · 金澤賽道</h2>
+        <p class="text-sm text-emerald-300 font-bold mb-3">金澤賽道 · 依你 10/25 的 GPS 軌跡重現</p>
+        <p class="text-[11px] text-slate-400 font-bold mb-1 text-left">🏁 選擇賽道</p>
+        <div id="course-select" class="grid grid-cols-2 gap-1 p-1 mb-3 rounded-xl bg-slate-800 border border-slate-700 text-sm font-bold">
+          <a href="../" class="py-2 rounded-lg leading-tight text-slate-300 hover:text-white hover:bg-slate-700/60" data-course="classic">🏙️ 經典賽道<br><span class="text-[10px] font-semibold opacity-80">河濱 · 市區 · 夜景</span></a>
+          <a href="#" class="py-2 rounded-lg leading-tight bg-sky-500 text-slate-950" data-course="kanazawa" aria-current="page" onclick="return false">🗾 金澤賽道<br><span class="text-[10px] font-semibold opacity-80">真實街景 · GPS 路線</span></a>
+        </div>
+        <script>
+          // Apps Script 版：網頁跑在 googleusercontent 的框架裡，賽道連結改指向 /exec 網址並在整個分頁開啟
+          (function () {
+            if (!/(googleusercontent|script\.google)\.com$/.test(location.hostname)) return;
+            var EXEC = 'https://script.google.com/macros/s/AKfycbwRXgndVCP2SEGy2mqcFr-B1T5J14ka1DwEk4wnJCwiZMFVlyJWYYdqzhgcaJjawc-rRA/exec';
+            document.querySelectorAll('#course-select a[data-course]').forEach(function (a) {
+              if (a.getAttribute('aria-current')) return;
+              a.href = EXEC + (a.getAttribute('data-course') === 'kanazawa' ? '?course=kanazawa' : '');
+              a.target = '_top';
+            });
+          })();
+        </script>
+        <ul class="text-left text-xs text-slate-300 space-y-1 mb-4 bg-slate-800/70 rounded-xl p-3 border border-slate-700/60">
+          <li>⬆️ <b>跳躍</b>越過三角錐、欄架（可二段跳）</li>
+          <li>⬇️ <b>滑行</b>鑽過充氣拱門、加油布條</li>
+          <li>🛡️ 護盾可擋一次碰撞 · 🔥 連續閃避倍率最高 ×3</li>
+          <li>🗾 <b>真實地標</b>：兼六園、近江町、鼓門、犀川大橋、東茶屋街依實際公里數出現</li>
+          <li>🛣️ <b>真實街景</b>：依 OpenStreetMap 蓋出金澤的街道、建築、河川與公園，路線照 GPS 轉彎、折返</li>
+          <li>⛰️ 坡道依 GPS 高度（最高點約 60m）· 每 10K 有在地補給</li>
+        </ul>
+        <label class="block text-left mb-3">
+          <span class="text-xs font-bold text-slate-300">跑者姓名（會顯示在排行榜）</span>
+          <input id="name-input" type="text" maxlength="12" autocomplete="nickname" placeholder="請輸入你的名字"
+            class="mt-1 w-full rounded-xl bg-slate-800 border border-slate-600 focus:border-emerald-400 focus:outline-none px-3 py-2.5 text-base text-white placeholder-slate-500" />
+          <span id="name-error" class="hidden text-xs font-bold text-rose-400 mt-1 block">請先輸入姓名再開跑</span>
+        </label>
+        <div id="look-row" class="hidden flex items-center justify-between gap-2 mb-3 rounded-xl bg-slate-800/70 border border-slate-700/60 px-3 py-2 text-left">
+          <span id="look-text" class="text-xs text-slate-300"></span>
+          <button id="btn-dress" class="shrink-0 text-xs font-bold px-2.5 py-1.5 rounded-lg bg-sky-500/20 text-sky-300 border border-sky-500/40">👕 變更服裝</button>
+        </div>
+        <div class="grid grid-cols-3 gap-2 mb-4">
+          <div class="rec-box"><div class="rec-label">最高分</div><div id="rec-score" class="rec-num text-amber-300">0</div></div>
+          <div class="rec-box"><div class="rec-label">最遠距離</div><div id="rec-dist" class="rec-num text-sky-300">0K</div></div>
+          <div class="rec-box"><div class="rec-label">最佳完賽</div><div id="rec-time" class="rec-num text-emerald-300">—</div></div>
+        </div>
+        <button id="btn-start" class="w-full py-3.5 rounded-xl bg-gradient-to-b from-emerald-400 to-emerald-600 hover:from-emerald-300 text-slate-950 font-black text-lg transition shadow-[0_5px_0_#065f46] active:translate-y-1 active:shadow-[0_1px_0_#065f46]">▶ 開始跑</button>
+        <button id="btn-install" class="hidden mt-2 w-full py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 font-bold text-xs">📲 安裝成 App（加到主畫面）</button>
+        <p id="install-hint" class="hidden mt-2 text-[11px] leading-relaxed text-slate-400 bg-slate-800/70 rounded-lg p-2 text-left"></p>
+      </div>
+    </div>
+
+    <!-- Customize Overlay -->
+    <div id="custom-overlay" class="hidden absolute z-30 inset-x-0 bottom-0 max-h-[58%] sm:inset-x-auto sm:right-0 sm:top-0 sm:bottom-0 sm:w-[24rem] sm:max-h-none flex flex-col bg-slate-900/95 backdrop-blur border-t sm:border-t-0 sm:border-l border-slate-700 rounded-t-2xl sm:rounded-none shadow-2xl">
+      <div class="flex items-center justify-between px-4 pt-3 pb-2">
+        <div>
+          <div class="text-base font-black text-white">👕 選手造型</div>
+          <div id="custom-name" class="text-xs text-slate-400"></div>
+        </div>
+        <button id="btn-random" class="text-xs font-bold px-2.5 py-1.5 rounded-lg bg-slate-800 border border-slate-600 text-slate-200">🎲 隨機</button>
+      </div>
+      <div id="custom-options" class="flex-1 overflow-y-auto px-4 pb-2 space-y-2.5"></div>
+      <div class="grid grid-cols-2 gap-2 p-3 border-t border-slate-700">
+        <button id="btn-custom-cancel" class="py-2.5 rounded-xl bg-slate-800 border border-slate-600 text-slate-200 font-bold text-sm">返回</button>
+        <button id="btn-custom-save" class="py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-sm">✅ 儲存</button>
+      </div>
+    </div>
+
+    <!-- Game Over Overlay -->
+    <div id="gameover-overlay" class="hidden absolute inset-0 z-30 bg-slate-950/65 backdrop-blur-sm flex items-center justify-center p-4">
+      <div class="bg-slate-900 border border-slate-700 rounded-2xl p-5 max-w-sm w-full max-h-full overflow-y-auto text-center shadow-2xl">
+        <div class="inline-flex items-center justify-center w-12 h-12 rounded-full bg-rose-500/20 text-rose-400 text-2xl mb-3">💥</div>
+        <h2 class="text-xl font-bold text-white mb-1">撞到障礙物了！</h2>
+        <p id="over-sub" class="text-xs text-slate-400 mb-4"></p>
+        <div class="grid grid-cols-3 gap-2 mb-2">
+          <div class="rec-box"><div class="rec-label">本次分數</div><div id="final-score" class="rec-num text-amber-300">0</div></div>
+          <div class="rec-box"><div class="rec-label">距離</div><div id="final-dist" class="rec-num text-sky-300">0K</div></div>
+          <div class="rec-box"><div class="rec-label">比賽時間</div><div id="final-time" class="rec-num text-emerald-300">0:00</div></div>
+        </div>
+        <div class="grid grid-cols-3 gap-2 mb-3">
+          <div class="rec-box"><div class="rec-label">閃避</div><div id="final-dodged" class="rec-num text-slate-200">0</div></div>
+          <div class="rec-box"><div class="rec-label">補給</div><div id="final-supply" class="rec-num text-cyan-300">0</div></div>
+          <div class="rec-box"><div class="rec-label">最高連擊</div><div id="final-combo" class="rec-num text-orange-300">0</div></div>
+        </div>
+        <p id="over-records" class="text-xs font-bold text-amber-300 mb-3 min-h-[1rem]"></p>
+        <div class="mb-4 text-left">
+          <div class="flex items-center justify-between mb-1.5"><span class="text-sm font-black text-white">🏆 排行榜前 10 名</span><span id="over-lb-meta" class="text-[11px] text-slate-400"></span></div>
+          <div id="over-lb" class="rounded-xl border border-slate-700/70 bg-slate-800/60 overflow-hidden text-xs"></div>
+        </div>
+        <button id="btn-restart" class="w-full py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-sm transition shadow-lg">🔄 再跑一次</button>
+        <button id="btn-over-dress" class="mt-2 w-full py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-bold text-xs">👕 變更服裝</button>
+      </div>
+    </div>
+
+    <!-- Finish Overlay -->
+    <div id="finish-overlay" class="hidden absolute inset-0 z-30 bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4">
+      <div class="bg-gradient-to-b from-amber-500/20 to-slate-900 bg-slate-900 border border-amber-400/50 rounded-2xl p-5 max-w-sm w-full max-h-full overflow-y-auto text-center shadow-2xl">
+        <div class="text-4xl mb-1">🏅</div>
+        <h2 class="text-2xl font-black text-amber-300">全馬完賽！</h2>
+        <p id="finish-sub" class="text-xs text-slate-300 mb-3">#517 · 42.195K</p>
+        <div class="rec-box mb-2"><div class="rec-label">完賽時間</div><div id="finish-time" class="text-3xl font-black font-mono text-emerald-300">0:00:00</div></div>
+        <div class="grid grid-cols-2 gap-2 mb-2">
+          <div class="rec-box"><div class="rec-label">分數</div><div id="finish-score" class="rec-num text-amber-300">0</div></div>
+          <div class="rec-box"><div class="rec-label">平均配速</div><div id="finish-pace" class="rec-num text-sky-300">0:00/km</div></div>
+        </div>
+        <p id="finish-records" class="text-xs font-bold text-amber-300 mb-3 min-h-[1rem]"></p>
+        <div class="mb-4 text-left">
+          <div class="flex items-center justify-between mb-1.5"><span class="text-sm font-black text-white">🏆 排行榜前 10 名</span><span id="finish-lb-meta" class="text-[11px] text-slate-400"></span></div>
+          <div id="finish-lb" class="rounded-xl border border-slate-700/70 bg-slate-800/60 overflow-hidden text-xs"></div>
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <button id="btn-ultra" class="py-3 rounded-xl bg-gradient-to-b from-fuchsia-500 to-purple-600 text-white font-black text-sm shadow-lg">🔥 繼續跑超馬</button>
+          <button id="btn-finish-restart" class="py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-sm shadow-lg">🔄 再跑一次</button>
+        </div>
+        <button id="btn-finish-dress" class="mt-2 w-full py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-bold text-xs">👕 變更服裝</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ===== DOM =====
+    const $ = (id) => document.getElementById(id);
+    const container = $('canvas-container');
+    const speedSlider = $('speed-slider');
+    const speedVal = $('speed-val');
+    const btnPlay = $('btn-play');
+    const playDot = $('play-dot');
+    const playLabel = $('play-label');
+    const btnMusic = $('btn-music');
+    const btnSfx = $('btn-sfx');
+    const btnWire = $('btn-wire');
+    const btnJump = $('btn-jump');
+    const btnSlide = $('btn-slide');
+    const btnStart = $('btn-start');
+    const btnRestart = $('btn-restart');
+    const btnUltra = $('btn-ultra');
+    const btnFinishRestart = $('btn-finish-restart');
+    const startOverlay = $('start-overlay');
+    const gameoverOverlay = $('gameover-overlay');
+    const finishOverlay = $('finish-overlay');
+    const scoreValEl = $('score-val');
+    const bestValEl = $('best-val');
+    const distValEl = $('dist-val');
+    const timeValEl = $('time-val');
+    const levelValEl = $('level-val');
+    const stageValEl = $('stage-val');
+    const slopeBadge = $('slope-badge');
+    const comboBadge = $('combo-badge');
+    const shieldBadge = $('shield-badge');
+    const bonusPopupEl = $('bonus-popup');
+    const announceEl = $('announce');
+    const announceTitle = $('announce-title');
+    const announceSub = $('announce-sub');
+    const camBtns = document.querySelectorAll('.cam-btn');
+
+    // ===== Settings =====
+    let isWireframe = false;
+    let isMusicOn = true;
+    let isSfxOn = true;
+    let animSpeed = 1.0;
+
+    // ===== Records =====
+    const REC = { score: 'marathon_517_best', dist: 'marathon_517_best_dist', time: 'marathon_517_best_time' };
+    function loadRec(key, def) {
+      try { const v = parseFloat(localStorage.getItem(key)); return isNaN(v) ? def : v; } catch { return def; }
+    }
+    function saveRec(key, v) { try { localStorage.setItem(key, String(v)); } catch {} }
+    let bestScore = loadRec(REC.score, 0);
+    let bestDist = loadRec(REC.dist, 0);
+    let bestTime = loadRec(REC.time, 0); // 0 = none
+
+    function fmtTime(sec) {
+      sec = Math.max(0, Math.floor(sec));
+      const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60;
+      return h + ':' + String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0');
+    }
+    function fmtPace(secPerKm) {
+      secPerKm = Math.max(0, Math.round(secPerKm));
+      return Math.floor(secPerKm / 60) + ':' + String(secPerKm % 60).padStart(2, '0') + '/km';
+    }
+    function refreshRecordsUI() {
+      bestValEl.textContent = Math.floor(bestScore);
+      $('rec-score').textContent = Math.floor(bestScore);
+      $('rec-dist').textContent = bestDist.toFixed(1) + 'K';
+      $('rec-time').textContent = bestTime > 0 ? fmtTime(bestTime) : '—';
+    }
+    refreshRecordsUI();
+
+    // ===== Audio: shared context =====
+    let audioCtx = null, masterGain = null, musicGain = null, sfxGain = null, noiseBuf = null, pulseWave = null, pulseWave2 = null;
+    function ensureAudio() {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!audioCtx && AC) {
+        audioCtx = new AC();
+        masterGain = audioCtx.createGain(); masterGain.gain.value = 0.9; masterGain.connect(audioCtx.destination);
+        musicGain = audioCtx.createGain(); musicGain.gain.value = isMusicOn ? 0.30 : 0; musicGain.connect(masterGain);
+        sfxGain = audioCtx.createGain(); sfxGain.gain.value = 1.0; sfxGain.connect(masterGain);
+        noiseBuf = audioCtx.createBuffer(1, audioCtx.sampleRate, audioCtx.sampleRate);
+        const data = noiseBuf.getChannelData(0);
+        for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+        pulseWave = makePulse(0.25);
+        pulseWave2 = makePulse(0.125);
+      }
+      if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+    }
+    function makePulse(duty) {
+      const n = 32, real = new Float32Array(n), imag = new Float32Array(n);
+      for (let k = 1; k < n; k++) real[k] = (2 / (k * Math.PI)) * Math.sin(k * Math.PI * duty);
+      return audioCtx.createPeriodicWave(real, imag);
+    }
+    const mtof = (m) => 440 * Math.pow(2, (m - 69) / 12);
+
+    function tone(dest, wave, freq, t, dur, vol, slideTo) {
+      const osc = audioCtx.createOscillator();
+      const g = audioCtx.createGain();
+      if (typeof wave === 'string') osc.type = wave; else osc.setPeriodicWave(wave);
+      osc.frequency.setValueAtTime(freq, t);
+      if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, t + dur);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(vol, t + 0.006);
+      g.gain.setValueAtTime(vol * 0.8, t + Math.max(0.01, dur * 0.6));
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      osc.connect(g); g.connect(dest);
+      osc.start(t); osc.stop(t + dur + 0.02);
+    }
+    function noise(dest, t, dur, vol, filterType, freq) {
+      const src = audioCtx.createBufferSource();
+      src.buffer = noiseBuf;
+      const f = audioCtx.createBiquadFilter();
+      f.type = filterType; f.frequency.value = freq;
+      const g = audioCtx.createGain();
+      g.gain.setValueAtTime(vol, t);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      src.connect(f); f.connect(g); g.connect(dest);
+      src.start(t, Math.random() * 0.5); src.stop(t + dur + 0.02);
+    }
+
+    // ===== Sound effects =====
+    function playSfx(type) {
+      if (!isSfxOn) return;
+      ensureAudio();
+      if (!audioCtx) return;
+      const t = audioCtx.currentTime + 0.005, d = sfxGain;
+      switch (type) {
+        case 'jump': tone(d, pulseWave, 280, t, 0.16, 0.16, 600); break;
+        case 'slide': noise(d, t, 0.32, 0.22, 'bandpass', 900); tone(d, 'triangle', 300, t, 0.2, 0.12, 120); break;
+        case 'dodge': tone(d, 'triangle', 523.25, t, 0.07, 0.12); tone(d, 'triangle', 659.25, t + 0.06, 0.09, 0.12); break;
+        case 'supply': [660, 880, 1174.66].forEach((f, i) => tone(d, 'sine', f, t + i * 0.06, 0.1, 0.15)); break;
+        case 'levelup': [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => tone(d, pulseWave, f, t + i * 0.08, 0.12, 0.12)); break;
+        case 'combo': [784, 988, 1175, 1568].forEach((f, i) => tone(d, pulseWave2, f, t + i * 0.05, 0.08, 0.1)); break;
+        case 'shield': [523.25, 783.99, 1046.5, 1567.98].forEach((f, i) => tone(d, 'triangle', f, t + i * 0.07, 0.14, 0.16)); break;
+        case 'shieldbreak': noise(d, t, 0.35, 0.3, 'highpass', 2500); tone(d, 'square', 900, t, 0.3, 0.08, 200); break;
+        case 'taiko': [0, 0.28, 0.56, 0.7, 0.84].forEach((o, i) => { const big = i !== 3; tone(d, 'sine', big ? 120 : 160, t + o, big ? 0.32 : 0.16, big ? 0.55 : 0.32, big ? 48 : 70); noise(d, t + o, 0.08, big ? 0.22 : 0.12, 'lowpass', 600); }); noise(d, t + 1.05, 0.05, 0.12, 'highpass', 3000); noise(d, t + 1.12, 0.05, 0.12, 'highpass', 3000); break;
+        case 'cheer': noise(d, t, 0.6, 0.12, 'bandpass', 1400); [659, 784, 988].forEach((f, i) => tone(d, pulseWave, f, t + 0.05 + i * 0.07, 0.1, 0.08)); break;
+        case 'km': tone(d, 'triangle', 1318.5, t, 0.08, 0.1); tone(d, 'triangle', 1760, t + 0.09, 0.12, 0.1); break;
+        case 'warn': tone(d, 'square', 880, t, 0.1, 0.06); tone(d, 'square', 880, t + 0.16, 0.1, 0.06); break;
+        case 'hit': tone(d, 'sawtooth', 190, t, 0.3, 0.22, 65); noise(d, t, 0.25, 0.2, 'lowpass', 800); break;
+      }
+    }
+
+    // ===== 8-bit Background Music (original procedural chiptune) =====
+    // Motif strings: 16 steps per bar. '0'-'9' = scale steps above the chord root,
+    // 'a' = -1, 'b' = -2, 'c' = -3, '.' = rest, '-' = hold previous note.
+    const SCALES = {
+      major: [0, 2, 4, 5, 7, 9, 11],
+      minor: [0, 2, 3, 5, 7, 8, 10],
+      harm:  [0, 2, 3, 5, 7, 8, 11]
+    };
+    const DRUMS = {
+      light: { k: 'x.......x.......', s: '....x.......x...', h: '..x...x...x...x.' },
+      basic: { k: 'x.......x.x.....', s: '....x.......x...', h: 'x.x.x.x.x.x.x.x.' },
+      drive: { k: 'x...x...x...x...', s: '....x.......x..x', h: 'xxxxxxxxxxxxxxxx' },
+      sparse:{ k: 'x...............', s: '........x.......', h: '....x.......x...' }
+    };
+    const SONGS = [
+      { name: '起跑區',   root: 60, scale: 'major', bpm: 150, prog: [0, 4, 5, 3], A: '0.2.4.7.4-2-0---', A2: '0.2.4.7.9-7-4---', B: '7.6.4.2.4---2.1.', bass: '0.0.4.0.0.0.4.7.', drums: 'basic', arp: true },
+      { name: '河濱',     root: 65, scale: 'major', bpm: 140, prog: [0, 5, 3, 4], A: '4--2-0-2-4--7---', A2: '4--2-0-2-4--2---', B: '5-4-2-0-1-2-4---', bass: '0...4...0...4...', drums: 'light', arp: true },
+      { name: '市區',     root: 57, scale: 'minor', bpm: 156, prog: [0, 5, 6, 4], A: '0.0..2.4.0.b.0..', A2: '0.0..2.4.7.6.4..', B: '4.4.2.0.2.4.7.4.', bass: '0.07.0.0.07.0.4.', drums: 'drive', arp: false },
+      { name: '黃昏',     root: 63, scale: 'major', bpm: 132, prog: [0, 5, 3, 4], A: '4---2---0-2-4---', A2: '4---5---4-2-0---', B: '5---4---2-1-0---', bass: '0.......4.......', drums: 'sparse', arp: true },
+      { name: '夜晚',     root: 62, scale: 'minor', bpm: 144, prog: [0, 6, 5, 4], A: '0..2..4.7..4..2.', A2: '0..2..4.9..7..4.', B: '0..b..c.0..2..4.', bass: '0..0..0.0..0..4.', drums: 'basic', arp: true },
+      { name: '撞牆期',   root: 64, scale: 'harm',  bpm: 160, prog: [0, 5, 3, 4], A: '0.1.0.c.0.1.2.4.', A2: '0.1.0.c.4.2.1.0.', B: '4.5.4.2.1.0.c.0.', bass: '0.0.0.0.0.0.0.0.', drums: 'drive', arp: false },
+      { name: '終點衝刺', root: 55, scale: 'major', bpm: 168, prog: [0, 3, 4, 4], A: '0.0.0.4-2.4-7---', A2: '0.0.0.4-5.4-2---', B: '7.7.6.4.5.4.2.1.', bass: '0707070707070707', drums: 'drive', arp: true },
+      { name: '超馬',     root: 60, scale: 'minor', bpm: 172, prog: [0, 5, 6, 4], A: '0.2.4.2.0.2.4.7.', A2: '0.2.4.2.7.6.4.2.', B: '7.6.4.2.1.2.4.c.', bass: '0707070707070707', drums: 'drive', arp: true }
+    ];
+    function stepVal(ch) {
+      if (ch >= '0' && ch <= '9') return ch.charCodeAt(0) - 48;
+      if (ch === 'a') return -1; if (ch === 'b') return -2; if (ch === 'c') return -3;
+      return null;
+    }
+    function scaleMidi(song, deg) {
+      const sc = SCALES[song.scale], n = sc.length;
+      const oct = Math.floor(deg / n), idx = ((deg % n) + n) % n;
+      return song.root + sc[idx] + 12 * oct;
+    }
+
+    const Music = {
+      playing: false, timer: null, nextTime: 0, step: 0,
+      songIdx: 0, pendingIdx: null, tempoMul: 1,
+      start(idx) {
+        if (!isMusicOn) { this.songIdx = idx; return; }
+        ensureAudio(); if (!audioCtx) return;
+        this.stop();
+        this.songIdx = idx; this.pendingIdx = null; this.step = 0;
+        this.nextTime = audioCtx.currentTime + 0.08;
+        this.playing = true;
+        this.timer = setInterval(() => this.schedule(), 25);
+      },
+      stop() {
+        this.playing = false;
+        if (this.timer) clearInterval(this.timer);
+        this.timer = null;
+      },
+      queue(idx) {
+        if (idx === this.songIdx) return;
+        if (this.playing) this.pendingIdx = idx; else this.songIdx = idx;
+      },
+      schedule() {
+        if (!this.playing || !audioCtx) return;
+        while (this.nextTime < audioCtx.currentTime + 0.15) {
+          if (this.step % 16 === 0 && this.pendingIdx !== null) {
+            this.songIdx = this.pendingIdx; this.pendingIdx = null; this.step = 0;
+          }
+          const song = SONGS[this.songIdx];
+          const stepDur = 60 / (song.bpm * this.tempoMul) / 4;
+          this.playStep(song, this.step, this.nextTime, stepDur);
+          this.nextTime += stepDur;
+          this.step = (this.step + 1) % 64;
+        }
+      },
+      holdLen(str, i) { let n = 1; while (i + n < 16 && str[i + n] === '-') n++; return n; },
+      playStep(song, s, t, sd) {
+        const bar = Math.floor(s / 16), i = s % 16;
+        const chord = song.prog[bar];
+        const motif = bar === 3 ? song.B : (bar === 2 ? song.A2 : song.A);
+        const d = musicGain;
+        // Lead (25% pulse)
+        const lv = stepVal(motif[i]);
+        if (lv !== null) tone(d, pulseWave, mtof(scaleMidi(song, chord + lv) + 12), t, sd * this.holdLen(motif, i) * 0.92, 0.17);
+        // Bass (triangle)
+        const bv = stepVal(song.bass[i]);
+        if (bv !== null) tone(d, 'triangle', mtof(scaleMidi(song, chord + bv) - 12), t, sd * this.holdLen(song.bass, i) * 0.9, 0.32);
+        // Arpeggio (12.5% pulse, quiet)
+        if (song.arp) {
+          const tones = [0, 2, 4, 7];
+          tone(d, pulseWave2, mtof(scaleMidi(song, chord + tones[i % 4])), t, sd * 0.8, 0.05);
+        }
+        // Drums
+        const dr = DRUMS[song.drums];
+        if (dr.k[i] === 'x') tone(d, 'sine', 150, t, 0.12, 0.55, 45);
+        if (dr.s[i] === 'x') noise(d, t, 0.12, 0.32, 'bandpass', 1800);
+        if (dr.h[i] === 'x') noise(d, t, 0.03, 0.12, 'highpass', 7000);
+      },
+      jingle(kind) {
+        if (!isMusicOn) return;
+        ensureAudio(); if (!audioCtx) return;
+        this.stop();
+        const t0 = audioCtx.currentTime + 0.05, d = musicGain;
+        const seq = kind === 'finish'
+          ? [[67, 0.12], [72, 0.12], [76, 0.12], [79, 0.36], [76, 0.12], [79, 0.7]]
+          : [[71, 0.18], [70, 0.18], [69, 0.18], [68, 0.6]];
+        let t = t0;
+        seq.forEach(([m, dur]) => {
+          tone(d, pulseWave, mtof(m), t, dur * 0.95, 0.2);
+          tone(d, 'triangle', mtof(m - 24), t, dur * 0.95, 0.3);
+          t += dur;
+        });
+        if (kind === 'finish') {
+          [60, 64, 67, 72].forEach((m) => tone(d, pulseWave2, mtof(m), t - 0.7, 0.7, 0.07));
+          noise(d, t - 0.7, 0.5, 0.2, 'highpass', 5000);
+        }
+      }
+    };
+
+    function setMusicOn(on) {
+      isMusicOn = on;
+      btnMusic.innerHTML = (on ? '🎵' : '🚫') + '<span class="hidden sm:inline"> 音樂</span>';
+      btnMusic.classList.toggle('opacity-60', !on);
+      if (audioCtx) musicGain.gain.value = on ? 0.30 : 0;
+      if (on && phase === 'running') Music.start(Music.songIdx);
+      if (!on) Music.stop();
+    }
+    function setSfxOn(on) {
+      isSfxOn = on;
+      btnSfx.innerHTML = (on ? '🔊' : '🔇') + '<span class="hidden sm:inline"> 音效</span>';
+      btnSfx.classList.toggle('opacity-60', !on);
+    }
+
+    // ===== Game phase (declared early; used by audio toggles) =====
+    let phase = 'ready'; // ready | running | paused | over | finished
+
+
+    // 1. Scene, Camera, Renderer
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color('#bde5f8');
+    scene.fog = new THREE.FogExp2('#d8f0e4', 0.024);
+    const world = new THREE.Group(); // ground-level world (tilts on hills)
+    scene.add(world);
+
+    const camera = new THREE.PerspectiveCamera(44, container.clientWidth / container.clientHeight, 0.1, 120);
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setSize(container.clientWidth, container.clientHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.outputEncoding = THREE.sRGBEncoding;
+    container.appendChild(renderer.domElement);
+
+    // 2. Orbit Camera State (Default 3/4 Game View so obstacles approaching from +Z are clearly visible)
+    const camState = {
+      theta: 0.72,
+      phi: 1.24,
+      radius: 7.4,
+      target: new THREE.Vector3(0, 1.15, 1.4),
+      targetGoal: new THREE.Vector3(0, 1.15, 1.4),
+      thetaGoal: 0.72,
+      phiGoal: 1.24,
+      radiusGoal: 7.4,
+      dragging: false,
+      lastX: 0,
+      lastY: 0
+    };
+
+    function updateCameraImmediate() {
+      const sinPhi = Math.sin(camState.phi);
+      camera.position.set(
+        camState.target.x + camState.radius * sinPhi * Math.sin(camState.theta),
+        camState.target.y + camState.radius * Math.cos(camState.phi),
+        camState.target.z + camState.radius * sinPhi * Math.cos(camState.theta)
+      );
+      camera.lookAt(camState.target);
+    }
+    updateCameraImmediate();
+
+    container.addEventListener('pointerdown', (e) => {
+      camState.dragging = true;
+      camState.lastX = e.clientX;
+      camState.lastY = e.clientY;
+    });
+    window.addEventListener('pointermove', (e) => {
+      if (!camState.dragging) return;
+      const dx = e.clientX - camState.lastX;
+      const dy = e.clientY - camState.lastY;
+      camState.lastX = e.clientX;
+      camState.lastY = e.clientY;
+      camState.thetaGoal -= dx * 0.008;
+      camState.phiGoal = Math.max(0.35, Math.min(1.62, camState.phiGoal - dy * 0.006));
+    });
+    window.addEventListener('pointerup', () => { camState.dragging = false; });
+    container.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      camState.radiusGoal = Math.max(2.6, Math.min(15, camState.radiusGoal + e.deltaY * 0.005));
+    }, { passive: false });
+
+    const presets = {
+      angle: { theta: 0.72, phi: 1.24, radius: 7.4, target: new THREE.Vector3(0, 1.15, 1.4) },
+      front: { theta: 0.06, phi: 1.40, radius: 6.2, target: new THREE.Vector3(0, 1.35, 0) },
+      side:  { theta: 1.48, phi: 1.38, radius: 6.2, target: new THREE.Vector3(0, 1.25, 0.8) },
+      bib:   { theta: 0.05, phi: 1.48, radius: 2.7, target: new THREE.Vector3(0, 1.32, 0.25) }
+    };
+
+    camBtns.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const p = presets[btn.dataset.cam];
+        if (!p) return;
+        camState.thetaGoal = p.theta;
+        camState.phiGoal = p.phi;
+        camState.radiusGoal = p.radius;
+        camState.targetGoal.copy(p.target);
+        camBtns.forEach(b => b.className = 'cam-btn px-2.5 py-1.5 rounded-md text-slate-300 hover:text-white font-medium transition');
+        btn.className = 'cam-btn px-2.5 py-1.5 rounded-md bg-sky-500 text-white font-medium transition';
+      });
+    });
+
+    // 3. Lighting
+    const hemiLight = new THREE.HemisphereLight('#e0f2fe', '#94a3b8', 0.9);
+    scene.add(hemiLight);
+
+    const sunLight = new THREE.DirectionalLight('#fffbeb', 1.25);
+    sunLight.position.set(5.5, 10, 6);
+    sunLight.castShadow = true;
+    sunLight.shadow.mapSize.width = 1024;
+    sunLight.shadow.mapSize.height = 1024;
+    sunLight.shadow.camera.near = 1;
+    sunLight.shadow.camera.far = 32;
+    const d = 8;
+    sunLight.shadow.camera.left = -d;
+    sunLight.shadow.camera.right = d;
+    sunLight.shadow.camera.top = d;
+    sunLight.shadow.camera.bottom = -d;
+    scene.add(sunLight);
+
+    const rimLight = new THREE.DirectionalLight('#bae6fd', 0.45);
+    rimLight.position.set(-5, 4, -6);
+    scene.add(rimLight);
+
+    // 4. Procedural Canvas Textures
+    function createSingletTexture() {
+      const c = document.createElement('canvas');
+      c.width = 512; c.height = 512;
+      const ctx = c.getContext('2d');
+
+      const grad = ctx.createLinearGradient(0, 0, 512, 512);
+      grad.addColorStop(0, '#7dd3fc');
+      grad.addColorStop(0.5, '#93c5fd');
+      grad.addColorStop(0.78, '#d8b4fe');
+      grad.addColorStop(1, '#f472b6');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 512, 512);
+
+      ctx.fillStyle = '#1e3a8a';
+      ctx.font = '900 18px Inter, sans-serif';
+      ctx.fillText('RUNNER', 66, 118);
+      ctx.fillText('FROM', 66, 138);
+      ctx.fillText('TAIWAN', 66, 158);
+
+      ctx.fillStyle = '#ef4444';
+      ctx.fillRect(66, 168, 52, 34);
+      ctx.fillStyle = '#1e3a8a';
+      ctx.fillRect(66, 168, 26, 17);
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(79, 176.5, 5, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 5;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      ctx.moveTo(190, 150);
+      ctx.lineTo(195, 118);
+      ctx.lineTo(210, 118);
+      ctx.quadraticCurveTo(219, 126, 207, 134);
+      ctx.lineTo(193, 134);
+      ctx.moveTo(203, 134);
+      ctx.lineTo(213, 150);
+      ctx.stroke();
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.encoding = THREE.sRGBEncoding;
+      return tex;
+    }
+
+    function createBibTexture() {
+      const c = document.createElement('canvas');
+      c.width = 512; c.height = 350;
+      const ctx = c.getContext('2d');
+
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, 512, 350);
+      ctx.strokeStyle = '#cbd5e1';
+      ctx.lineWidth = 8;
+      ctx.strokeRect(4, 4, 504, 342);
+
+      ctx.fillStyle = '#fde047';
+      ctx.fillRect(16, 110, 480, 180);
+
+      ctx.fillStyle = '#ef4444';
+      ctx.fillRect(16, 88, 320, 32);
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 20px Inter, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('KANAZAWA COURSE', 176, 111);
+
+      ctx.fillStyle = '#1e293b';
+      ctx.font = '900 32px "Noto Sans TC", sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText('2026 金澤 全馬', 28, 62);
+
+      ctx.fillStyle = '#1e293b';
+      ctx.fillRect(368, 26, 116, 52);
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '900 30px "Noto Sans TC", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('全馬', 426, 63);
+
+      ctx.fillStyle = '#1d4ed8';
+      ctx.font = '900 128px Inter, sans-serif';
+      ctx.fillText('517', 256, 232);
+
+      ctx.fillStyle = '#334155';
+      ctx.font = 'bold 34px "Noto Sans TC", sans-serif';
+      ctx.fillText('宏', 120, 278);
+
+      ctx.fillStyle = '#1e293b';
+      ctx.font = 'bold 28px Inter, sans-serif';
+      ctx.fillText('HSINHUNG YEH', 350, 276);
+
+      ctx.fillStyle = '#64748b';
+      ctx.font = '600 18px Inter, sans-serif';
+      ctx.fillText('FULL MARATHON · KANAZAWA', 256, 324);
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.encoding = THREE.sRGBEncoding;
+      return tex;
+    }
+
+    function createRoadTexture() {
+      const c = document.createElement('canvas');
+      c.width = 512; c.height = 512;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#8b93a7';
+      ctx.fillRect(0, 0, 512, 512);
+      for (let i = 0; i < 4500; i++) {
+        const x = Math.random() * 512;
+        const y = Math.random() * 512;
+        const v = 110 + Math.floor(Math.random() * 55);
+        ctx.fillStyle = `rgb(${v},${v + 4},${v + 12})`;
+        ctx.fillRect(x, y, 2, 2);
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(4, 12);
+      tex.encoding = THREE.sRGBEncoding;
+      return tex;
+    }
+
+    // 5. Materials Registry
+    const allMaterials = [];
+    function regMat(mat) {
+      allMaterials.push(mat);
+      return mat;
+    }
+
+    const skinMat = regMat(new THREE.MeshStandardMaterial({ color: '#f7cba8', roughness: 0.65 }));
+    const hairMat = regMat(new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.7 }));
+    const capMat = regMat(new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.45 }));
+    const capLogoMat = regMat(new THREE.MeshStandardMaterial({ color: '#2563eb', roughness: 0.4 }));
+    const frameMat = regMat(new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.25 }));
+    const lensMat = regMat(new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.1, metalness: 0.35, transparent: true, opacity: 0.84 }));
+    const silverMat = regMat(new THREE.MeshStandardMaterial({ color: '#cbd5e1', metalness: 0.85, roughness: 0.2 }));
+    const singletMat = regMat(new THREE.MeshStandardMaterial({ map: createSingletTexture(), roughness: 0.55 }));
+    const bibMat = regMat(new THREE.MeshStandardMaterial({ map: createBibTexture(), roughness: 0.4 }));
+    const shortsMat = regMat(new THREE.MeshStandardMaterial({ color: '#1e2f63', roughness: 0.6 }));
+    const sleeveMat = regMat(new THREE.MeshStandardMaterial({ color: '#1b2b58', roughness: 0.55 }));
+    const whiteMat = regMat(new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.4 }));
+    const shoeGreenMat = regMat(new THREE.MeshStandardMaterial({ color: '#22c55e', roughness: 0.4 }));
+    const darkMat = regMat(new THREE.MeshStandardMaterial({ color: '#0f172a', roughness: 0.6 }));
+    const coneOrangeMat = regMat(new THREE.MeshStandardMaterial({ color: '#f97316', roughness: 0.45 }));
+    const hurdleRedMat = regMat(new THREE.MeshStandardMaterial({ color: '#ef4444', roughness: 0.45 }));
+    const drinkBlueMat = regMat(new THREE.MeshStandardMaterial({ color: '#06b6d4', roughness: 0.25, emissive: '#0891b2', emissiveIntensity: 0.25 }));
+    const energyGoldMat = regMat(new THREE.MeshStandardMaterial({ color: '#facc15', roughness: 0.3, emissive: '#ca8a04', emissiveIntensity: 0.25 }));
+
+    // 6. Environment: Road, Grass Verges, Trees, Pampas Grass, Bokeh
+    const roadTex = createRoadTexture();
+    const roadMesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(8.5, 48),
+      regMat(new THREE.MeshStandardMaterial({ map: roadTex, roughness: 0.9 }))
+    );
+    roadMesh.rotation.x = -Math.PI / 2;
+    roadMesh.receiveShadow = true;
+    world.add(roadMesh);
+
+    const grassMat = regMat(new THREE.MeshStandardMaterial({ color: '#7da442', roughness: 0.95 }));
+    [-1, 1].forEach((side) => {
+      const verge = new THREE.Mesh(new THREE.PlaneGeometry(18, 48), grassMat);
+      verge.rotation.x = -Math.PI / 2;
+      verge.position.set(side * 13.25, 0.01, 0);
+      verge.receiveShadow = true;
+      world.add(verge);
+    });
+
+    // Fallen Yellow Leaves
+    const roadLeaves = [];
+    const leafGeo = new THREE.CircleGeometry(0.08, 6);
+    const leafMat = regMat(new THREE.MeshStandardMaterial({ color: '#eab308', side: THREE.DoubleSide }));
+    for (let i = 0; i < 20; i++) {
+      const leaf = new THREE.Mesh(leafGeo, leafMat);
+      leaf.rotation.x = -Math.PI / 2;
+      leaf.rotation.z = Math.random() * Math.PI;
+      leaf.position.set((Math.random() - 0.5) * 6.4, 0.015, -18 + Math.random() * 26);
+      leaf.scale.set(1.5, 0.6, 1);
+      world.add(leaf);
+      roadLeaves.push(leaf);
+    }
+
+    // Background Lush Trees
+    const treeGreens = ['#5e8c31', '#7cb342', '#8bc34a', '#4d7c2b'];
+    const treeGroup = new THREE.Group();
+    const bgTrees = [];
+    for (let i = 0; i < 26; i++) {
+      const mat = regMat(new THREE.MeshStandardMaterial({ color: treeGreens[i % treeGreens.length], roughness: 0.85 }));
+      const cluster = new THREE.Mesh(new THREE.DodecahedronGeometry(1.4 + Math.random() * 1.4, 1), mat);
+      const side = i % 2 === 0 ? -1 : 1;
+      cluster.position.set(side * (5.5 + Math.random() * 7), 2.5 + Math.random() * 3.5, -22 + Math.random() * 34);
+      treeGroup.add(cluster);
+      bgTrees.push(cluster);
+    }
+    world.add(treeGroup);
+
+    // Swaying Silvergrass / Pampas Grass (芒草)
+    const pampasClusters = [];
+    const stemMat = regMat(new THREE.MeshStandardMaterial({ color: '#7a9a43', roughness: 0.8 }));
+    const plumeMat = regMat(new THREE.MeshStandardMaterial({ color: '#f7f1dd', roughness: 0.9 }));
+
+    function createPampasStalk(x, z, height, tiltX, tiltZ) {
+      const stalkGroup = new THREE.Group();
+      stalkGroup.position.set(x, 0, z);
+
+      const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.032, height, 6), stemMat);
+      stem.position.y = height / 2;
+      stalkGroup.add(stem);
+
+      const plumeGroup = new THREE.Group();
+      plumeGroup.position.y = height;
+      for (let j = 0; j < 5; j++) {
+        const puff = new THREE.Mesh(new THREE.ConeGeometry(0.14 - j * 0.02, 0.45, 7), plumeMat);
+        puff.position.set(0, j * 0.14, 0);
+        puff.rotation.z = tiltZ * 0.4;
+        plumeGroup.add(puff);
+      }
+      stalkGroup.add(plumeGroup);
+      stalkGroup.rotation.set(tiltX, Math.random() * Math.PI, tiltZ);
+      world.add(stalkGroup);
+      pampasClusters.push({ group: stalkGroup, baseRotZ: tiltZ, phase: Math.random() * Math.PI * 2 });
+    }
+
+    for (let i = 0; i < 32; i++) {
+      const side = i % 2 === 0 ? -1 : 1;
+      const x = side * (2.6 + Math.random() * 2.8);
+      const z = -16 + Math.random() * 28;
+      const h = 1.6 + Math.random() * 1.3;
+      createPampasStalk(x, z, h, (Math.random() - 0.5) * 0.2, -side * (0.15 + Math.random() * 0.22));
+    }
+
+    // Sunlit Bokeh Particles
+    const bokehGeo = new THREE.BufferGeometry();
+    const bokehCount = 45;
+    const bokehPos = new Float32Array(bokehCount * 3);
+    for (let i = 0; i < bokehCount; i++) {
+      bokehPos[i * 3] = (Math.random() - 0.5) * 14;
+      bokehPos[i * 3 + 1] = 1.2 + Math.random() * 5.5;
+      bokehPos[i * 3 + 2] = -14 + Math.random() * 24;
+    }
+    bokehGeo.setAttribute('position', new THREE.BufferAttribute(bokehPos, 3));
+    const bokehMat = new THREE.PointsMaterial({ color: '#fef9c3', size: 0.28, transparent: true, opacity: 0.6 });
+    const bokehPoints = new THREE.Points(bokehGeo, bokehMat);
+    world.add(bokehPoints);
+
+    // 7. Build Power Pros (實況野球) 3D Marathon Runner
+    const runner = new THREE.Group();
+    scene.add(runner);
+
+    const hipGroup = new THREE.Group();
+    hipGroup.position.y = 0.92;
+    runner.add(hipGroup);
+
+    const pelvis = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.41, 0.28, 20), shortsMat);
+    pelvis.castShadow = true;
+    hipGroup.add(pelvis);
+
+    const torsoGroup = new THREE.Group();
+    torsoGroup.position.y = 0.12;
+    hipGroup.add(torsoGroup);
+
+    const torsoMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.38, 0.68, 24), singletMat);
+    torsoMesh.position.y = 0.34;
+    torsoMesh.rotation.y = -Math.PI / 2;
+    torsoMesh.scale.set(1.0, 1.0, 0.84);
+    torsoMesh.castShadow = true;
+    torsoGroup.add(torsoMesh);
+
+    const bibMesh = new THREE.Mesh(new THREE.BoxGeometry(0.50, 0.34, 0.03), bibMat);
+    bibMesh.position.set(0, 0.28, 0.398);
+    bibMesh.rotation.x = -0.08;
+    bibMesh.castShadow = true;
+    torsoGroup.add(bibMesh);
+
+    const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.13, 0.14, 14), skinMat);
+    neck.position.y = 0.72;
+    torsoGroup.add(neck);
+
+    const necklace = new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.012, 8, 24), silverMat);
+    necklace.position.set(0, 0.68, 0.03);
+    necklace.rotation.x = Math.PI / 2 + 0.22;
+    torsoGroup.add(necklace);
+
+    const pendant = new THREE.Mesh(new THREE.TorusGeometry(0.030, 0.008, 8, 16), silverMat);
+    pendant.position.set(0, 0.64, 0.18);
+    torsoGroup.add(pendant);
+
+    const headGroup = new THREE.Group();
+    headGroup.position.y = 1.12;
+    headGroup.scale.setScalar(1.26);
+    torsoGroup.add(headGroup);
+
+    const headSphere = new THREE.Mesh(new THREE.SphereGeometry(0.33, 24, 20), skinMat);
+    headSphere.scale.set(0.95, 1.04, 0.94);
+    headSphere.castShadow = true;
+    headGroup.add(headSphere);
+
+    [-1, 1].forEach((s) => {
+      const ear = new THREE.Mesh(new THREE.SphereGeometry(0.075, 12, 12), skinMat);
+      ear.scale.set(0.55, 1.0, 0.65);
+      ear.position.set(s * 0.31, -0.02, 0);
+      headGroup.add(ear);
+    });
+
+    const hairBack = new THREE.Mesh(new THREE.SphereGeometry(0.335, 18, 16, 0, Math.PI * 2, 0, Math.PI * 0.58), hairMat);
+    hairBack.rotation.x = -0.25;
+    headGroup.add(hairBack);
+
+    const smile = new THREE.Mesh(
+      new THREE.TorusGeometry(0.08, 0.01, 8, 16, Math.PI * 0.65),
+      regMat(new THREE.MeshStandardMaterial({ color: '#6b3e26' }))
+    );
+    smile.position.set(0, -0.11, 0.29);
+    smile.rotation.z = Math.PI * 1.175;
+    headGroup.add(smile);
+
+    const glassesGroup = new THREE.Group();
+    glassesGroup.position.set(0, 0.03, 0.295);
+    headGroup.add(glassesGroup);
+
+    [-1, 1].forEach((s) => {
+      const rim = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.16, 0.04), frameMat);
+      rim.position.x = s * 0.145;
+      glassesGroup.add(rim);
+      const lens = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.125, 0.046), lensMat);
+      lens.position.x = s * 0.145;
+      glassesGroup.add(lens);
+      const arm = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.04, 0.28), frameMat);
+      arm.position.set(s * 0.27, 0.02, -0.14);
+      glassesGroup.add(arm);
+    });
+    const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.035, 0.04), frameMat);
+    bridge.position.y = 0.04;
+    glassesGroup.add(bridge);
+
+    const capGroup = new THREE.Group();
+    capGroup.position.y = 0.06;
+    headGroup.add(capGroup);
+
+    const capCrown = new THREE.Mesh(new THREE.SphereGeometry(0.345, 24, 16, 0, Math.PI * 2, 0, Math.PI * 0.52), capMat);
+    capCrown.castShadow = true;
+    capGroup.add(capCrown);
+
+    const capButton = new THREE.Mesh(new THREE.SphereGeometry(0.03, 10, 10), capMat);
+    capButton.position.y = 0.345;
+    capGroup.add(capButton);
+
+    const capBrim = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.36, 0.03, 20, 1, false, -Math.PI * 0.38, Math.PI * 0.76), capMat);
+    capBrim.position.set(0, 0.04, 0.14);
+    capBrim.rotation.x = 0.12;
+    capBrim.castShadow = true;
+    capGroup.add(capBrim);
+
+    const capLogo = new THREE.Mesh(new THREE.TorusGeometry(0.035, 0.01, 8, 16), capLogoMat);
+    capLogo.position.set(-0.24, 0.18, 0.20);
+    capLogo.rotation.y = -0.6;
+    capGroup.add(capLogo);
+
+    function createArm(isLeft) {
+      const side = isLeft ? 1 : -1;
+      const shoulder = new THREE.Group();
+      shoulder.position.set(side * 0.37, 0.57, 0);
+
+      const shoulderJoint = new THREE.Mesh(new THREE.SphereGeometry(0.095, 14, 14), skinMat);
+      shoulder.add(shoulderJoint);
+
+      const upperArm = new THREE.Mesh(new THREE.CylinderGeometry(0.088, 0.078, 0.22, 14), skinMat);
+      upperArm.position.y = -0.11;
+      upperArm.castShadow = true;
+      shoulder.add(upperArm);
+
+      const elbow = new THREE.Group();
+      elbow.position.y = -0.22;
+      shoulder.add(elbow);
+
+      const forearm = new THREE.Mesh(new THREE.CylinderGeometry(0.078, 0.062, 0.19, 14), skinMat);
+      forearm.position.y = -0.095;
+      forearm.castShadow = true;
+      elbow.add(forearm);
+
+      if (isLeft) {
+        const watchBand = new THREE.Mesh(new THREE.CylinderGeometry(0.070, 0.070, 0.05, 12), darkMat);
+        watchBand.position.y = -0.17;
+        elbow.add(watchBand);
+        const watchFace = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.075, 0.035), darkMat);
+        watchFace.position.set(0.045, -0.17, 0.035);
+        elbow.add(watchFace);
+      }
+
+      const fist = new THREE.Mesh(new THREE.SphereGeometry(0.118, 18, 18), skinMat);
+      fist.position.y = -0.34;
+      fist.castShadow = true;
+      elbow.add(fist);
+
+      torsoGroup.add(shoulder);
+      return { shoulder, elbow };
+    }
+
+    const rightArm = createArm(false);
+    const leftArm = createArm(true);
+
+    function createLeg(isLeft) {
+      const side = isLeft ? 1 : -1;
+      const hip = new THREE.Group();
+      hip.position.set(side * 0.19, -0.06, 0);
+
+      const shortLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.185, 0.20, 0.22, 18), shortsMat);
+      shortLeg.position.y = -0.11;
+      shortLeg.castShadow = true;
+      hip.add(shortLeg);
+
+      if (isLeft) {
+        const logo = new THREE.Mesh(new THREE.TorusGeometry(0.030, 0.008, 8, 16), whiteMat);
+        logo.position.set(0.05, -0.14, 0.19);
+        hip.add(logo);
+      }
+
+      const thigh = new THREE.Mesh(new THREE.CylinderGeometry(0.145, 0.125, 0.22, 14), skinMat);
+      thigh.position.y = -0.26;
+      thigh.castShadow = true;
+      hip.add(thigh);
+
+      const knee = new THREE.Group();
+      knee.position.y = -0.37;
+      hip.add(knee);
+
+      const kneeCap = new THREE.Mesh(new THREE.SphereGeometry(0.12, 12, 12), skinMat);
+      knee.add(kneeCap);
+
+      const calf = new THREE.Mesh(new THREE.CylinderGeometry(0.122, 0.088, 0.34, 14), sleeveMat);
+      calf.position.y = -0.18;
+      calf.castShadow = true;
+      knee.add(calf);
+
+      const stripe1 = new THREE.Mesh(new THREE.CylinderGeometry(0.094, 0.092, 0.025, 14), whiteMat);
+      stripe1.position.y = -0.31;
+      knee.add(stripe1);
+
+      const shoeGroup = new THREE.Group();
+      shoeGroup.position.set(0, -0.42, 0.09);
+      knee.add(shoeGroup);
+
+      const shoeUpper = new THREE.Mesh(new THREE.SphereGeometry(0.155, 18, 16), shoeGreenMat);
+      shoeUpper.scale.set(0.88, 0.68, 1.48);
+      shoeUpper.position.y = 0.02;
+      shoeUpper.castShadow = true;
+      shoeGroup.add(shoeUpper);
+
+      const shoeMidsole = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.145, 0.05, 18), whiteMat);
+      shoeMidsole.scale.set(0.92, 1.0, 1.50);
+      shoeMidsole.position.y = -0.05;
+      shoeGroup.add(shoeMidsole);
+
+      const shoeOutsole = new THREE.Mesh(new THREE.CylinderGeometry(0.142, 0.142, 0.025, 18), darkMat);
+      shoeOutsole.scale.set(0.93, 1.0, 1.51);
+      shoeOutsole.position.y = -0.085;
+      shoeGroup.add(shoeOutsole);
+
+      hipGroup.add(hip);
+      return { hip, knee };
+    }
+
+    const rightLeg = createLeg(false);
+    const leftLeg = createLeg(true);
+
+    const shadowDisc = new THREE.Mesh(
+      new THREE.CircleGeometry(0.65, 24),
+      regMat(new THREE.MeshBasicMaterial({ color: '#1e293b', transparent: true, opacity: 0.32 }))
+    );
+    shadowDisc.rotation.x = -Math.PI / 2;
+    shadowDisc.position.y = 0.02;
+    world.add(shadowDisc);
+
+
+    // ===== 8. Scenery extras: buildings, river, street lamps, stars, shield bubble =====
+    function createWindowTexture() {
+      const c = document.createElement('canvas');
+      c.width = 64; c.height = 128;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#000000';
+      ctx.fillRect(0, 0, 64, 128);
+      for (let y = 8; y < 124; y += 14) {
+        for (let x = 6; x < 60; x += 14) {
+          ctx.fillStyle = Math.random() < 0.65 ? '#fde68a' : '#1f2937';
+          ctx.fillRect(x, y, 8, 8);
+        }
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.encoding = THREE.sRGBEncoding;
+      return tex;
+    }
+    const buildingColors = ['#94a3b8', '#a5b4c8', '#cbd5e1', '#8b9bb4', '#b7a99a'];
+    const buildings = [];
+    const windowTex = createWindowTexture();
+    for (let i = 0; i < 22; i++) {
+      const h = 3 + Math.random() * 6;
+      const mat = regMat(new THREE.MeshStandardMaterial({
+        color: buildingColors[i % buildingColors.length], roughness: 0.8,
+        emissive: '#ffffff', emissiveMap: windowTex, emissiveIntensity: 0
+      }));
+      const b = new THREE.Mesh(new THREE.BoxGeometry(2.2 + Math.random() * 1.6, h, 2.2 + Math.random() * 1.4), mat);
+      b.geometry.translate(0, h / 2, 0);
+      const side = i % 2 === 0 ? -1 : 1;
+      b.position.set(side * (8.5 + Math.random() * 5), 0, -22 + Math.random() * 34);
+      b.scale.y = 0.001;
+      b.visible = false;
+      world.add(b);
+      buildings.push(b);
+    }
+
+    const riverMat = regMat(new THREE.MeshStandardMaterial({ color: '#38bdf8', roughness: 0.15, metalness: 0.2, transparent: true, opacity: 0 }));
+    const river = new THREE.Mesh(new THREE.PlaneGeometry(6, 48), riverMat);
+    river.rotation.x = -Math.PI / 2;
+    river.position.set(-9.5, 0.03, 0);
+    river.visible = false;
+    world.add(river);
+
+    const lampBulbMat = regMat(new THREE.MeshStandardMaterial({ color: '#fef3c7', emissive: '#fde68a', emissiveIntensity: 0 }));
+    const lampPoleMat = regMat(new THREE.MeshStandardMaterial({ color: '#475569', roughness: 0.5, metalness: 0.4 }));
+    const lamps = [];
+    for (let i = 0; i < 5; i++) {
+      const g = new THREE.Group();
+      const side = -1; // left side only: keeps the 45° camera view clear
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.07, 3.2, 8), lampPoleMat);
+      pole.position.y = 1.6;
+      g.add(pole);
+      const arm = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.06, 0.06), lampPoleMat);
+      arm.position.set(-side * 0.28, 3.15, 0);
+      g.add(arm);
+      const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 10), lampBulbMat);
+      bulb.position.set(-side * 0.55, 3.05, 0);
+      g.add(bulb);
+      g.position.set(side * 4.5, 0, -16 + i * 5.8);
+      world.add(g);
+      lamps.push(g);
+    }
+
+    const starGeo = new THREE.BufferGeometry();
+    const starArr = new Float32Array(300 * 3);
+    for (let i = 0; i < 300; i++) {
+      const th = Math.random() * Math.PI * 2, ph = Math.random() * 1.2;
+      starArr[i * 3] = 60 * Math.sin(ph) * Math.cos(th);
+      starArr[i * 3 + 1] = 12 + 50 * Math.cos(ph);
+      starArr[i * 3 + 2] = 60 * Math.sin(ph) * Math.sin(th);
+    }
+    starGeo.setAttribute('position', new THREE.BufferAttribute(starArr, 3));
+    const starMat = new THREE.PointsMaterial({ color: '#ffffff', size: 0.35, transparent: true, opacity: 0, fog: false });
+    const stars = new THREE.Points(starGeo, starMat);
+    scene.add(stars);
+
+    const bubbleMat = new THREE.MeshStandardMaterial({ color: '#7dd3fc', emissive: '#38bdf8', emissiveIntensity: 0.25, transparent: true, opacity: 0.16, depthWrite: false });
+    const bubble = new THREE.Mesh(new THREE.SphereGeometry(1.25, 24, 18), bubbleMat);
+    bubble.visible = false;
+    scene.add(bubble);
+
+    // ===== 9. Stage themes (visual) =====
+    // Kanazawa course: stages follow the real route (rainy race day → brighter finish)
+    const STAGES = [
+      { name: '兼六園・近江町', sub: '舊城區 → 金澤站鼓門', song: 0, icon: '🏯', sky: '#b9c7d5', fog: '#cfd8e1', fogD: 0.026, hemiS: '#e2e8f0', hemiG: '#8a94a6', hemiI: 0.95, sun: '#f1f5f9', sunI: 0.95, grass: '#6f9a4a', tree: '#d9a23a', road: '#ffffff', bldg: 0.7, riverV: 0, lampV: 0.25, starV: 0, bokeh: '#e2e8f0' },
+      { name: '香林坊・片町', sub: '鬧區 → 犀川大橋', song: 2, icon: '🏙️', sky: '#aebdd0', fog: '#c8d2de', fogD: 0.028, hemiS: '#e0e7ff', hemiG: '#8b8fa3', hemiI: 0.9, sun: '#f8fafc', sunI: 0.85, grass: '#7a8a6a', tree: '#4f8a3a', road: '#ffffff', bldg: 1, riverV: 0, lampV: 0.5, starV: 0, bokeh: '#fde68a' },
+      { name: '犀川・南下大道', sub: '過犀川一路南下 · 緩上坡', song: 1, icon: '🌉', sky: '#b4c8d6', fog: '#cdd9e2', fogD: 0.024, hemiS: '#e0f2fe', hemiG: '#7d93a3', hemiI: 0.95, sun: '#f8fafc', sunI: 0.95, grass: '#6f9a4a', tree: '#e0b040', road: '#ffffff', bldg: 0.35, riverV: 1, lampV: 0.15, starV: 0, bokeh: '#e0f2fe' },
+      { name: '南部丘陵', sub: '全程最高點 · 用心率不用配速', song: 3, icon: '⛰️', sky: '#a9bccb', fog: '#c2d0d8', fogD: 0.03, hemiS: '#dbeafe', hemiG: '#6b7f6a', hemiI: 0.85, sun: '#e2e8f0', sunI: 0.8, grass: '#5f8f3a', tree: '#3f7d2c', road: '#e5e7eb', bldg: 0, riverV: 0, lampV: 0, starV: 0, bokeh: '#d9f99d' },
+      { name: '小立野下坡', sub: '緩下坡回市區 · 小碎步', song: 4, icon: '🍁', sky: '#bcc8d2', fog: '#d4dbe0', fogD: 0.026, hemiS: '#f1f5f9', hemiG: '#9a8a7a', hemiI: 0.9, sun: '#fde68a', sunI: 0.9, grass: '#7a8f4a', tree: '#d97a2b', road: '#ffffff', bldg: 0.6, riverV: 0, lampV: 0.3, starV: 0, bokeh: '#fdba74' },
+      { name: '東茶屋街・北部', sub: '老街 → 東金澤 → 北部郊外', song: 1, icon: '🏮', sky: '#a7b3c4', fog: '#c0c9d4', fogD: 0.03, hemiS: '#e2e8f0', hemiG: '#7c6f64', hemiI: 0.85, sun: '#f1f5f9', sunI: 0.8, grass: '#7a8a5a', tree: '#c98a2b', road: '#ffffff', bldg: 0.5, riverV: 0, lampV: 0.6, starV: 0, bokeh: '#fecaca' },
+      { name: '北部折返區', sub: '撞牆期 · 穩住步頻', song: 5, icon: '🧱', sky: '#8f9bb0', fog: '#a8b2c2', fogD: 0.034, hemiS: '#cbd5e1', hemiG: '#4b5563', hemiI: 0.7, sun: '#cbd5e1', sunI: 0.6, grass: '#5a6a4a', tree: '#6b7a4a', road: '#c7cbd6', bldg: 0.8, riverV: 0, lampV: 0.7, starV: 0, bokeh: '#cbd5e1' },
+      { name: '終點衝刺', sub: '平坦大道 → 西部綠地公園', song: 6, icon: '🔥', sky: '#d6e4f0', fog: '#e4ecf2', fogD: 0.022, hemiS: '#fff7ed', hemiG: '#a3a38a', hemiI: 1.0, sun: '#fde68a', sunI: 1.3, grass: '#84cc16', tree: '#a3c94a', road: '#ffffff', bldg: 0.3, riverV: 0, lampV: 0, starV: 0, bokeh: '#fde68a' },
+      { name: '超馬模式', sub: '沒有終點，看你能跑多遠', song: 7, icon: '💜', sky: '#312e81', fog: '#3730a3', fogD: 0.03, hemiS: '#c4b5fd', hemiG: '#312e81', hemiI: 0.58, sun: '#a5b4fc', sunI: 0.65, grass: '#365314', tree: '#7c83b8', road: '#7c7aa0', bldg: 0.8, riverV: 0, lampV: 1, starV: 1, bokeh: '#c4b5fd' }
+    ];
+
+    // ===== Kanazawa GPS course (Strava 2026-10-25, 250 m samples; lat/lng offsets ×1e5, smoothed altitude m) =====
+    const KZ_RAW = '6206,5679,24;6197,5962,22;6384,6107,21;6556,6279,20;6707,6407,20;6915,6419,19;7106,6341,17;7138,6066,15;7173,5792,14;7261,5557,13;7444,5395,11;7605,5200,10;7723,5011,9;7575,5221,9;7413,5406,11;7228,5566,12;7021,5487,13;6801,5435,15;6580,5400,16;6358,5389,17;6140,5345,20;5961,5199,22;5808,4997,26;5641,4991,29;5458,5177,32;5296,5135,35;5115,5017,37;4898,4943,38;4676,4906,38;4453,4889,38;4230,4865,37;4008,4830,37;3785,4799,37;3565,4764,36;3343,4725,37;3121,4684,37;2898,4658,37;2718,4643,40;2757,4907,43;2861,5144,45;3064,5260,47;3270,5365,49;3476,5471,50;3614,5681,53;3589,5948,55;3511,6206,56;3432,6464,57;3345,6753,58;3301,7023,57;3300,7300,57;3319,7575,55;3336,7853,52;3355,8131,50;3379,8403,49;3486,8633,47;3592,8862,47;3715,9086,46;3916,9202,43;4138,9180,43;4385,9053,42;4606,9017,41;4829,9013,41;5044,8947,39;5239,8810,39;5428,8660,38;5615,8510,37;5496,8277,35;5570,8103,34;5765,7965,33;5899,7803,32;5878,7534,31;5954,7277,29;6059,7034,27;6220,6869,27;6398,6738,24;6529,6515,22;6635,6311,21;6790,6430,19;7011,6398,19;7225,6452,17;7529,6692,16;7717,6845,16;7895,7014,16;8102,7111,16;8300,7245,15;8499,7376,15;8697,7508,15;8899,7622,14;9116,7700,14;9317,7819,13;9529,7909,12;9758,8002,12;9915,7959,12;9995,7700,12;10132,7487,11;10316,7335,11;10434,7104,11;10551,6892,10;10751,6945,10;10926,7077,10;11149,7102,10;11348,7112,11;11326,7390,11;11263,7655,12;11272,7632,12;11335,7363,12;11353,7085,12;11363,6806,12;11382,6527,12;11396,6251,12;11409,5972,12;11423,5697,12;11428,5417,11;11442,5672,12;11402,5916,11;11160,5930,10;10934,5939,8;10641,5937,7;10616,5669,7;10603,5392,8;10574,5114,7;10481,4983,7;10263,5013,8;10050,4924,8;9829,4876,9;9611,4887,8;9540,5088,8;9540,5363,8;9534,5643,8;9743,5614,8;9680,5640,8;9364,5707,9;9149,5635,10;8973,5520,10;8853,5287,10;8755,5035,10;8629,4865,10;8409,4830,10;8194,4749,9;7999,4613,8;8011,4382,8;8153,4169,7;8309,3974,7;8473,3787,6;8644,3603,6;8813,3420,5;8984,3240,5;9157,3065,5;9331,2889,4;9502,2709,4;9577,2441,4;9572,2163,4;9562,1887,3;9338,1882,2;9116,1896,1;9006,1680,1;8808,1548,1;8543,1518,0;8326,1449,0;8270,1264,0;8381,1021,0;8438,786,0;8253,755,0;8049,870,0;7828,915,0;7778,692,0;7821,421,0;7764,176,1;7668,344,1;7529,483,1';
+    const KZ_PTS = KZ_RAW.split(';').map((s) => { const a = s.split(',').map(Number); return { lat: 36.5 + a[0] / 1e5, lng: 136.6 + a[1] / 1e5, alt: a[2] }; });
+    KZ_PTS.forEach((p, i) => { p.km = i === KZ_PTS.length - 1 ? 42.195 : i * 0.25 * 42.195 / 42.2545; });
+    function kzAt(km) {
+      km = Math.max(0, Math.min(42.195, km));
+      let i = 0;
+      while (i < KZ_PTS.length - 2 && KZ_PTS[i + 1].km <= km) i++;
+      const a = KZ_PTS[i], b = KZ_PTS[i + 1], f = Math.min(1, (km - a.km) / Math.max(1e-6, b.km - a.km));
+      return { lat: a.lat + (b.lat - a.lat) * f, lng: a.lng + (b.lng - a.lng) * f, alt: a.alt + (b.alt - a.alt) * f, i };
+    }
+    // Stage boundaries (km) along the real course
+    const KZ_STAGE_KM = [0, 3.0, 5.55, 10.65, 15.0, 20.2, 28.2, 35.0];
+    function kzStageAt(km) { let s = 0; for (let i = 1; i < KZ_STAGE_KM.length; i++) if (km >= KZ_STAGE_KM[i]) s = i; return s; }
+    // Hills from the smoothed GPS altitude (g = average grade %)
+    const KZ_HILLS = [
+      { t: 'down', s: 1.25, e: 2.5,  g: 0.6 },
+      { t: 'up',   s: 3.75, e: 6.75, g: 0.9 },
+      { t: 'up',   s: 9.0,  e: 11.5, g: 0.8 },
+      { t: 'down', s: 12.2, e: 13.5, g: 0.8 },
+      { t: 'down', s: 16.2, e: 19.7, g: 0.6 }
+    ];
+    // Landmarks at their GPS kilometre (positions estimated from the track)
+    const KZ_LANDMARKS = [
+      { km: 0.45,  kind: 'garden',      name: '兼六園',          sub: '日本三名園 · 徽軫燈籠' },
+      { km: 1.4,   kind: 'stonebridge', name: '橋場町・淺野川',   sub: '跨過淺野川 · 往近江町' },
+      { km: 2.15,  kind: 'market',      name: '近江町市場',       sub: '金澤的廚房 · 海鮮香氣' },
+      { km: 2.95,  kind: 'gate',        name: '金澤站 鼓門',      sub: '鼓門前折返 · 回頭往香林坊' },
+      { km: 4.75,  kind: 'sign',        name: '香林坊',           sub: '金澤最熱鬧的商圈' },
+      { km: 5.2,   kind: 'sign',        name: '片町',             sub: '繁華街 · 加油聲最大' },
+      { km: 5.5,   kind: 'bridge',      name: '犀川大橋',         sub: '綠色鋼構桁架橋' },
+      { km: 8.0,   kind: 'sign',        name: '南下大道',         sub: '行道樹開始轉黃 · 緩上坡' },
+      { km: 10.65, kind: 'sign',        name: '南端轉向丘陵',     sub: '準備爬坡 · 用心率不用配速' },
+      { km: 11.9,  kind: 'sign',        name: '全程最高點 ≈60m',  sub: '之後一路緩下坡' },
+      { km: 16.2,  kind: 'sign',        name: '東端轉向市區',     sub: '下坡用小碎步保護大腿' },
+      { km: 18.0,  kind: 'sign',        name: '小立野・石引',     sub: '緩下坡回市區' },
+      { km: 19.75, kind: 'garden',      name: '兼六園下',         sub: '再次經過兼六園' },
+      { km: 20.3,  kind: 'machiya',     name: '東茶屋街',         sub: '格子窗老街 · 金箔霜淇淋' },
+      { km: 21.1,  kind: 'sign',        name: '半程 21.1K',       sub: '你的前後半程：6:47 → 6:45 /km' },
+      { km: 21.75, kind: 'sign',        name: '東金澤站',         sub: '往北部郊外' },
+      { km: 28.2,  kind: 'sign',        name: '北端折返點',       sub: '回頭向西' },
+      { km: 30.7,  kind: 'sign',        name: '西端折返點',       sub: '撞牆期 · 穩住步頻' },
+      { km: 32.5,  kind: 'sign',        name: '30–35K',           sub: '你在這段跑出 6:22 /km！' },
+      { km: 36.0,  kind: 'sign',        name: '西北大道',         sub: '最後 6K · 平坦大道' },
+      { km: 41.4,  kind: 'park',        name: '西部綠地公園',     sub: '終點就在田徑場！' }
+    ];
+    // Taiko drum troupes: placed where runners need a push (station front, hill top, the wall, final kms)
+    const KZ_TAIKO = [
+      { km: 2.55,  side: -1, title: '🥁 金澤站前太鼓', sub: '咚咚咚！鼓門前的歡迎鼓聲' },
+      { km: 11.6,  side: 1,  title: '🥁 山頂太鼓',     sub: '鼓聲推你衝上最高點！' },
+      { km: 30.3,  side: -1, title: '🥁 撞牆期太鼓',   sub: '跟著鼓點穩住步頻！' },
+      { km: 39.6,  side: 1,  title: '🥁 終點前太鼓',   sub: '最後 2.6K，咚咚衝啊！' }
+    ];
+    const KZ_STATION_NAMES = ['金澤咖哩補給', '金箔霜淇淋補給', '加賀棒茶補給', '最後補水 · 衝啊！'];
+
+    // Minimap + elevation profile
+    const mmCanvas = $('mm-canvas'), mmProf = $('mm-prof'), mmLabel = $('mm-label');
+    const MM_W = 112, MM_H = 112, PR_H = 30, MM_PAD = 7, MM_DPR = 2;
+    [[mmCanvas, MM_H], [mmProf, PR_H]].forEach(([c, h]) => {
+      c.width = MM_W * MM_DPR; c.height = h * MM_DPR;
+      c.style.width = MM_W + 'px'; c.style.height = h + 'px';
+      c.getContext('2d').setTransform(MM_DPR, 0, 0, MM_DPR, 0, 0);
+    });
+    const mmK = Math.cos(36.57 * Math.PI / 180);
+    const mmB = KZ_PTS.reduce((b, p) => { const x = p.lng * mmK; return { x0: Math.min(b.x0, x), x1: Math.max(b.x1, x), y0: Math.min(b.y0, p.lat), y1: Math.max(b.y1, p.lat) }; }, { x0: 1e9, x1: -1e9, y0: 1e9, y1: -1e9 });
+    const mmS = Math.min((MM_W - MM_PAD * 2) / (mmB.x1 - mmB.x0), (MM_H - MM_PAD * 2) / (mmB.y1 - mmB.y0));
+    const mmOx = (MM_W - (mmB.x1 - mmB.x0) * mmS) / 2, mmOy = (MM_H - (mmB.y1 - mmB.y0) * mmS) / 2;
+    function mmXY(lat, lng) { return [mmOx + (lng * mmK - mmB.x0) * mmS, MM_H - mmOy - (lat - mmB.y0) * mmS]; }
+    KZ_PTS.forEach((p) => { const xy = mmXY(p.lat, p.lng); p.x = xy[0]; p.y = xy[1]; });
+    const kzAltMax = Math.max(...KZ_PTS.map((p) => p.alt)), kzAltMin = Math.min(...KZ_PTS.map((p) => p.alt));
+    function drawMinimap(km) {
+      const ultra = km > 42.195, pos = kzAt(km);
+      const ctx = mmCanvas.getContext('2d');
+      ctx.clearRect(0, 0, MM_W, MM_H);
+      ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+      ctx.strokeStyle = '#64748b'; ctx.lineWidth = 2;
+      ctx.beginPath(); KZ_PTS.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y))); ctx.stroke();
+      const rxy = mmXY(pos.lat, pos.lng);
+      ctx.strokeStyle = '#f59e0b'; ctx.lineWidth = 3;
+      ctx.beginPath();
+      for (let i = 0; i <= pos.i; i++) (i ? ctx.lineTo(KZ_PTS[i].x, KZ_PTS[i].y) : ctx.moveTo(KZ_PTS[i].x, KZ_PTS[i].y));
+      ctx.lineTo(rxy[0], rxy[1]); ctx.stroke();
+      KZ_LANDMARKS.forEach((L) => {
+        const q = kzAt(L.km), xy = mmXY(q.lat, q.lng);
+        ctx.fillStyle = km >= L.km ? '#5eead4' : '#cbd5e1';
+        ctx.fillRect(xy[0] - 1.5, xy[1] - 1.5, 3, 3);
+      });
+      const s = KZ_PTS[0], e = KZ_PTS[KZ_PTS.length - 1];
+      ctx.fillStyle = '#22c55e'; ctx.fillRect(s.x - 3, s.y - 3, 6, 6);
+      ctx.fillStyle = '#ffffff'; ctx.fillRect(e.x - 3, e.y - 3, 6, 6);
+      ctx.fillStyle = '#0f172a'; ctx.fillRect(e.x - 3, e.y - 3, 3, 3); ctx.fillRect(e.x, e.y, 3, 3);
+      if (!ultra) {
+        ctx.fillStyle = '#ffffff'; ctx.fillRect(rxy[0] - 4, rxy[1] - 4, 8, 8);
+        ctx.fillStyle = '#ef4444'; ctx.fillRect(rxy[0] - 3, rxy[1] - 3, 6, 6);
+      }
+      const pc = mmProf.getContext('2d');
+      pc.clearRect(0, 0, MM_W, PR_H);
+      const px = (k) => 2 + (Math.min(k, 42.195) / 42.195) * (MM_W - 4);
+      const py = (a) => PR_H - 3 - ((a - kzAltMin) / (kzAltMax - kzAltMin)) * (PR_H - 8);
+      const area = (upto, color) => {
+        pc.fillStyle = color; pc.beginPath(); pc.moveTo(px(0), PR_H);
+        KZ_PTS.forEach((p) => { if (p.km <= upto) pc.lineTo(px(p.km), py(p.alt)); });
+        const q = kzAt(upto); pc.lineTo(px(upto), py(q.alt)); pc.lineTo(px(upto), PR_H); pc.closePath(); pc.fill();
+      };
+      area(42.195, '#334155');
+      area(Math.min(km, 42.195), '#d97706');
+      pc.fillStyle = '#ffffff'; pc.fillRect(px(km) - 1, 2, 2, PR_H - 2);
+      let last = null;
+      KZ_LANDMARKS.forEach((L) => { if (km >= L.km) last = L; });
+      mmLabel.textContent = ultra ? '超馬延長中 · 賽道已完成' : '海拔 ' + Math.round(pos.alt) + 'm' + (last ? ' · ' + last.name : ' · 廣坂起跑');
+    }
+    drawMinimap(0);
+    const treeBaseColors = bgTrees.map((t) => t.material.color.clone());
+    const roadMatRef = roadMesh.material;
+    const vis = { bldg: 0, riverV: 0, lampV: 0, starV: 0 };
+    const _c = new THREE.Color();
+    function applyTheme(th, k) {
+      scene.background.lerp(_c.set(th.sky), k);
+      scene.fog.color.lerp(_c.set(th.fog), k);
+      scene.fog.density += (th.fogD - scene.fog.density) * k;
+      hemiLight.color.lerp(_c.set(th.hemiS), k);
+      hemiLight.groundColor.lerp(_c.set(th.hemiG), k);
+      hemiLight.intensity += (th.hemiI - hemiLight.intensity) * k;
+      sunLight.color.lerp(_c.set(th.sun), k);
+      sunLight.intensity += (th.sunI - sunLight.intensity) * k;
+      grassMat.color.lerp(_c.set(th.grass), k);
+      roadMatRef.color.lerp(_c.set(th.road), k);
+      bokehMat.color.lerp(_c.set(th.bokeh), k);
+      const tint = new THREE.Color(th.tree);
+      bgTrees.forEach((t, i) => t.material.color.lerp(_c.copy(treeBaseColors[i]).multiply(tint), k));
+      ['bldg', 'riverV', 'lampV', 'starV'].forEach((key) => { vis[key] += (th[key] - vis[key]) * k; });
+      buildings.forEach((b) => {
+        b.scale.y = Math.max(0.001, vis.bldg);
+        b.visible = vis.bldg > 0.02;
+        b.material.emissiveIntensity = vis.lampV * 0.9;
+      });
+      river.visible = vis.riverV > 0.02;
+      riverMat.opacity = vis.riverV * 0.85;
+      lampBulbMat.emissiveIntensity = vis.lampV * 2.2;
+      starMat.opacity = vis.starV;
+    }
+    applyTheme(STAGES[0], 1);
+
+    // ===== 9b. Real Kanazawa streets (OpenStreetMap) + curved course from GPS =====
+    // Gameplay objects stay in a straight "track space" (z = distance ahead); just before each frame is
+    // drawn they are bent onto the real road, the city turns around the runner, then everything is restored.
+    let kzCity = null;
+    if (window.KZCity && window.KZ_DATA) {
+      try {
+        kzCity = KZCity.create(THREE, { routeMat: roadMatRef, gameLen: 42.195 / 0.012 });
+        world.add(kzCity.group);
+        // retire the generic endless-runner scenery
+        world.children.filter((o) => o.material === grassMat).forEach((o) => world.remove(o));
+        [roadMesh, treeGroup, river, bokehPoints].forEach((o) => world.remove(o));
+        buildings.forEach((b) => world.remove(b));
+        lamps.forEach((l) => world.remove(l));
+        roadLeaves.forEach((l) => world.remove(l));
+        pampasClusters.forEach((p) => world.remove(p.group));
+        const _render = renderer.render.bind(renderer);
+        renderer.render = function (sc, cam) {
+          kzCity.bend({ km: distKm, ultra: ultraMode, lists: [obstacles, supplies, props], runner, camera, target: camState.target,
+            treeColor: STAGES[Math.min(stageIdx, STAGES.length - 1)].tree });
+          try { _render(sc, cam); } finally { kzCity.unbend(); }
+        };
+      } catch (e) { console.error('Kanazawa city could not be built', e); kzCity = null; }
+    }
+
+    // ===== 10. Game State =====
+    const SPAWN_Z = 14.5;
+    const KZ_UNIT_KM = 0.012;            // 1 world unit = 12 m on the real Kanazawa map
+    const KM_PER_SEC = 4.6 * KZ_UNIT_KM; // 1.0x pace before level boost (full course ≈ 9–10 min)
+    const SIM_SCALE = 20;                // game seconds → race clock (≈ 3:30 marathon at 1.0x)
+    const MARATHON = 42.195;
+
+    let score = 0, dodgedCount = 0, supplyCount = 0, currentLevel = 1, stageIdx = 0;
+    let distKm = 0, gameTime = 0, simTime = 0, lastKmSim = 0, lastKmInt = 0;
+    let ultraMode = false, finishSpawned = false;
+    let comboStreak = 0, maxCombo = 0, comboMult = 1;
+    let hasShield = false, invulnTimer = 0, shieldTimer = 22;
+    let firstOverheadShown = false;
+
+    // Hills
+    let slopeFactor = 1, slopeTarget = 1, slopeTilt = 0;
+    let hillState = 'none', hillType = 'up', nextHillKm = 2.2 + Math.random() * 1.5, hillEndKm = 0;
+    let taikoIdx = 0;
+    let hillIdx = 0, hillGrade = 0, hillPlannedEnd = 0, lmIdx = 0, mmTimer = 0, nextTurnKm = 0;
+    // Events
+    let nextCheerKm = 1.6 + Math.random() * 1.5;
+    let nextStationIdx = 1;               // 10K, 20K, 30K, 40K
+    let stationActiveUntil = -1, stationAnnounced = false, nextTentKm = 0;
+    let kmSignSpawned = 0;
+
+    // Jump / slide physics
+    let jumpY = 0, jumpVel = 0, isGrounded = true, jumpCount = 0;
+    let isSliding = false, slideTimer = 0, slideQueued = false;
+    const MAX_JUMPS = 2, JUMP_FORCE = 9.4, GRAVITY = -25.0, SLIDE_TIME = 0.6;
+
+    const obstacles = [];
+    const supplies = [];
+    const props = [];
+    let spawnTimer = 1.6, supplyTimer = 1.8;
+
+    function leadKm() {
+      const boost = 1 + Math.min(1.0, (currentLevel - 1) * 0.08);
+      return SPAWN_Z * KZ_UNIT_KM + boost * 0;
+    }
+
+    // ===== UI helpers =====
+    let announceTimer = null;
+    function announce(title, sub, ms) {
+      announceTitle.textContent = title;
+      announceSub.textContent = sub || '';
+      announceEl.classList.remove('opacity-0', 'scale-90');
+      clearTimeout(announceTimer);
+      announceTimer = setTimeout(() => announceEl.classList.add('opacity-0', 'scale-90'), ms || 1600);
+    }
+    let bonusTimer = null;
+    function showBonusPopup(text, cls) {
+      bonusPopupEl.textContent = text;
+      bonusPopupEl.className = 'transition-all duration-300 font-black text-sm px-3 py-1 rounded-full shadow-lg ' + (cls || 'bg-cyan-500/90 text-slate-950');
+      clearTimeout(bonusTimer);
+      bonusTimer = setTimeout(() => bonusPopupEl.classList.add('opacity-0'), 1000);
+    }
+    function addPoints(base) { const p = Math.round(base * comboMult); score += p; return p; }
+    function updateComboUI() {
+      if (comboStreak > 0) {
+        comboBadge.textContent = '連擊 ' + comboStreak + ' · ×' + comboMult.toFixed(1);
+        comboBadge.classList.remove('opacity-0');
+      } else comboBadge.classList.add('opacity-0');
+    }
+    function updateSlopeUI() {
+      if (hillState === 'up' || hillState === 'down') {
+        const up = hillState === 'up';
+        const pct = Math.round(Math.abs(slopeTarget - 1) * 100);
+        slopeBadge.textContent = (up ? '⛰️ 上坡 ' : '🎢 下坡 ') + hillGrade.toFixed(1) + '% · 速度' + (up ? '−' : '+') + pct + '%';
+        slopeBadge.className = 'rounded-full px-2.5 py-0.5 text-xs font-bold ' + (up ? 'bg-amber-600/90 text-white' : 'bg-teal-500/90 text-slate-950');
+      } else slopeBadge.className = 'hidden';
+    }
+
+    // ===== Text textures for signs / banners =====
+    function textTexture(lines, opts) {
+      opts = opts || {};
+      const w = opts.w || 512, h = opts.h || 128;
+      const c = document.createElement('canvas');
+      c.width = w; c.height = h;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = opts.bg || '#ffffff';
+      ctx.fillRect(0, 0, w, h);
+      if (opts.border) { ctx.strokeStyle = opts.border; ctx.lineWidth = 10; ctx.strokeRect(5, 5, w - 10, h - 10); }
+      ctx.fillStyle = opts.fg || '#0f172a';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      const size = opts.size || Math.floor(h * 0.6 / lines.length);
+      ctx.font = '900 ' + size + 'px "Noto Sans TC", Inter, sans-serif';
+      lines.forEach((ln, i) => ctx.fillText(ln, w / 2, h * (i + 0.5) / lines.length));
+      const tex = new THREE.CanvasTexture(c);
+      tex.encoding = THREE.sRGBEncoding;
+      return tex;
+    }
+    function signBoard(lines, opts, width, height, postH) {
+      const g = new THREE.Group();
+      const mat = regMat(new THREE.MeshStandardMaterial({ map: textTexture(lines, opts), roughness: 0.5 }));
+      const board = new THREE.Mesh(new THREE.BoxGeometry(width, height, 0.06), mat);
+      board.position.y = postH + height / 2;
+      g.add(board);
+      [-1, 1].forEach((s) => {
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, postH + height, 8), lampPoleMat);
+        post.position.set(s * (width / 2 - 0.08), (postH + height) / 2, -0.05);
+        g.add(post);
+      });
+      board.castShadow = true;
+      return g;
+    }
+
+    // ===== 11. Obstacles =====
+    const BANNER_TEXTS = ['加油！', '你最棒！', '你可以的！', '跑起來！', '堅持住！', 'GO GO GO', '台灣加油', 'がんばれ！', 'ファイト！', '金澤加油'];
+    const archRed = regMat(new THREE.MeshStandardMaterial({ color: '#ef4444', roughness: 0.6 }));
+    const archWhite = regMat(new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.6 }));
+    const archBlue = regMat(new THREE.MeshStandardMaterial({ color: '#2563eb', roughness: 0.6 }));
+
+    function buildArch(R, tube, colorA, colorB, label) {
+      const g = new THREE.Group();
+      const segs = 7;
+      for (let s = 0; s < segs; s++) {
+        const seg = new THREE.Mesh(new THREE.TorusGeometry(R, tube, 10, 8, Math.PI / segs), s % 2 === 0 ? colorA : colorB);
+        seg.rotation.z = (Math.PI / segs) * s;
+        seg.castShadow = true;
+        g.add(seg);
+      }
+      if (label) {
+        const plate = new THREE.Mesh(new THREE.BoxGeometry(R * 1.3, R * 0.32, 0.12),
+          regMat(new THREE.MeshStandardMaterial({ map: textTexture([label.text], { bg: label.bg, fg: label.fg, w: 512, h: 128 }), roughness: 0.5 })));
+        plate.position.set(0, R + tube * 0.6, 0.1);
+        g.add(plate);
+      }
+      return g;
+    }
+
+    function createObstacle(type) {
+      let group = new THREE.Group();
+      let hitHeight = 0.65;
+      let hitRadiusZ = 0.32;
+      let overhead = false;
+
+      if (type === 'arch') {
+        group = buildArch(1.95, 0.32, archRed, archWhite, { text: '加油站', bg: '#ef4444', fg: '#ffffff' });
+        overhead = true;
+        hitRadiusZ = 0.34;
+      } else if (type === 'banner') {
+        [-1, 1].forEach((s) => {
+          const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 2.35, 8), whiteMat);
+          pole.position.set(s * 2.15, 1.175, 0);
+          pole.castShadow = true;
+          group.add(pole);
+        });
+        const txt = BANNER_TEXTS[Math.floor(Math.random() * BANNER_TEXTS.length)];
+        const colors = [['#facc15', '#7c2d12'], ['#22c55e', '#ffffff'], ['#ec4899', '#ffffff'], ['#3b82f6', '#ffffff']][Math.floor(Math.random() * 4)];
+        const cloth = new THREE.Mesh(new THREE.BoxGeometry(4.3, 0.62, 0.04),
+          regMat(new THREE.MeshStandardMaterial({ map: textTexture([txt], { bg: colors[0], fg: colors[1], w: 512, h: 80 }), roughness: 0.7 })));
+        cloth.position.y = 1.9;
+        cloth.castShadow = true;
+        group.add(cloth);
+        overhead = true;
+        hitRadiusZ = 0.2;
+      } else {
+        if (type === 'cone') {
+          // Orange & White Traffic Cone
+          const base = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.06, 0.55), coneOrangeMat);
+          base.position.y = 0.03;
+          base.castShadow = true;
+          group.add(base);
+
+          const cone = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.65, 16), coneOrangeMat);
+          cone.position.y = 0.35;
+          cone.castShadow = true;
+          group.add(cone);
+
+          const stripe = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.16, 0.16, 16), whiteMat);
+          stripe.position.y = 0.38;
+          group.add(stripe);
+
+          hitHeight = 0.64;
+          hitRadiusZ = 0.28;
+        } else if (type === 'double_cone') {
+          // Twin Traffic Cones (wider & taller visual pressure)
+          [-0.36, 0.36].forEach((ox) => {
+            const base = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.06, 0.48), coneOrangeMat);
+            base.position.set(ox, 0.03, 0);
+            base.castShadow = true;
+            group.add(base);
+
+            const cone = new THREE.Mesh(new THREE.ConeGeometry(0.20, 0.72, 16), coneOrangeMat);
+            cone.position.set(ox, 0.39, 0);
+            cone.castShadow = true;
+            group.add(cone);
+
+            const stripe = new THREE.Mesh(new THREE.CylinderGeometry(0.10, 0.145, 0.16, 16), whiteMat);
+            stripe.position.set(ox, 0.42, 0);
+            group.add(stripe);
+          });
+          hitHeight = 0.70;
+          hitRadiusZ = 0.30;
+        } else if (type === 'tall_hurdle') {
+          // High Marathon Barricade (requires higher/double jump or crisp timing)
+          [-0.72, 0.72].forEach((px) => {
+            const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.88, 10), whiteMat);
+            leg.position.set(px, 0.44, 0);
+            leg.castShadow = true;
+            group.add(leg);
+            const foot = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.05, 0.40), darkMat);
+            foot.position.set(px, 0.025, 0);
+            group.add(foot);
+          });
+          const barTop = new THREE.Mesh(new THREE.BoxGeometry(1.65, 0.18, 0.10), hurdleRedMat);
+          barTop.position.y = 0.82;
+          barTop.castShadow = true;
+          group.add(barTop);
+          const barMid = new THREE.Mesh(new THREE.BoxGeometry(1.65, 0.12, 0.08), whiteMat);
+          barMid.position.y = 0.56;
+          group.add(barMid);
+          hitHeight = 0.88;
+          hitRadiusZ = 0.28;
+        } else {
+          // Red & White Marathon Hurdle / Barricade
+          [-0.65, 0.65].forEach((px) => {
+            const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.62, 10), whiteMat);
+            leg.position.set(px, 0.31, 0);
+            leg.castShadow = true;
+            group.add(leg);
+
+            const foot = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.05, 0.36), darkMat);
+            foot.position.set(px, 0.025, 0);
+            group.add(foot);
+          });
+
+          const bar = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.16, 0.08), hurdleRedMat);
+          bar.position.y = 0.56;
+          bar.castShadow = true;
+          group.add(bar);
+
+          const centerStripe = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.165, 0.09), whiteMat);
+          centerStripe.position.y = 0.56;
+          group.add(centerStripe);
+
+          hitHeight = 0.62;
+          hitRadiusZ = 0.26;
+        }
+      }
+
+      group.position.set(0, 0, SPAWN_Z);
+      world.add(group);
+      obstacles.push({ group, hitHeight, hitRadiusZ, overhead, passed: false, hit: false });
+    }
+
+    function clearList(list) { list.forEach((o) => world.remove(o.group)); list.length = 0; }
+
+    // ===== 12. Supplies & Shield item =====
+    function createSupply(forceLow) {
+      const isEnergy = Math.random() < 0.42;
+      const group = new THREE.Group();
+      if (isEnergy) {
+        const bar = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.36, 0.14), energyGoldMat);
+        bar.castShadow = true;
+        group.add(bar);
+        const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 0.10, 10), whiteMat);
+        cap.position.y = 0.22;
+        group.add(cap);
+      } else {
+        const bottle = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.38, 14), drinkBlueMat);
+        bottle.castShadow = true;
+        group.add(bottle);
+        const label = new THREE.Mesh(new THREE.CylinderGeometry(0.124, 0.124, 0.14, 14), whiteMat);
+        group.add(label);
+        const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.08, 12), whiteMat);
+        cap.position.y = 0.23;
+        group.add(cap);
+      }
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.26, 0.02, 8, 20), isEnergy ? energyGoldMat : drinkBlueMat);
+      ring.rotation.x = Math.PI / 2;
+      ring.position.y = -0.22;
+      group.add(ring);
+
+      const baseY = (!forceLow && Math.random() < 0.45) ? 1.45 : 0.48;
+      group.position.set(0, baseY, SPAWN_Z);
+      world.add(group);
+      supplies.push({ group, baseY, kind: 'supply', points: isEnergy ? 150 : 100, label: isEnergy ? '能量補給' : '運動飲料', phase: Math.random() * Math.PI * 2 });
+    }
+
+    const shieldItemMat = regMat(new THREE.MeshStandardMaterial({ color: '#7dd3fc', emissive: '#0ea5e9', emissiveIntensity: 0.6, roughness: 0.2, metalness: 0.3 }));
+    function createShieldItem() {
+      const group = new THREE.Group();
+      const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.3, 0), shieldItemMat);
+      core.castShadow = true;
+      group.add(core);
+      const halo = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.03, 8, 24), shieldItemMat);
+      group.add(halo);
+      group.position.set(0, 0.6, SPAWN_Z);
+      world.add(group);
+      supplies.push({ group, baseY: 0.6, kind: 'shield', phase: 0 });
+    }
+
+    // ===== 13. Roadside props: km signs, hill signs, cheer squads, stations, finish arch =====
+    function addProp(group, onPass) {
+      group.position.z = SPAWN_Z;
+      world.add(group);
+      props.push({ group, onPass, passed: false });
+    }
+    function spawnKmSign(k) {
+      const g = signBoard([k + 'K'], { bg: '#1d4ed8', fg: '#ffffff', border: '#ffffff', w: 256, h: 160 }, 0.9, 0.56, 1.1);
+      g.position.x = 3.6;
+      g.rotation.y = -0.35;
+      addProp(g);
+    }
+    function spawnHillSign(up) {
+      const g = signBoard([up ? '⚠ 前方上坡' : '⚠ 前方下坡'], { bg: '#facc15', fg: '#0f172a', border: '#0f172a', w: 512, h: 160 }, 1.5, 0.46, 1.0);
+      g.position.x = -3.7;
+      g.rotation.y = 0.35;
+      addProp(g);
+    }
+    const shirtColors = ['#ef4444', '#f59e0b', '#22c55e', '#3b82f6', '#a855f7', '#ec4899'];
+    function spawnCheerSquad() {
+      const side = Math.random() < 0.5 ? -1 : 1;
+      const g = new THREE.Group();
+      const fans = [];
+      const n = 4 + Math.floor(Math.random() * 3);
+      for (let i = 0; i < n; i++) {
+        const fan = new THREE.Group();
+        const body = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.24, 0.6, 10), regMat(new THREE.MeshStandardMaterial({ color: shirtColors[(i + Math.floor(Math.random() * 6)) % 6], roughness: 0.6 })));
+        body.position.y = 0.55;
+        fan.add(body);
+        const head = new THREE.Mesh(new THREE.SphereGeometry(0.2, 12, 10), skinMat);
+        head.position.y = 1.05;
+        fan.add(head);
+        const armL = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.45, 6), skinMat);
+        armL.position.set(-0.27, 1.0, 0);
+        fan.add(armL);
+        const armR = armL.clone();
+        armR.position.x = 0.27;
+        fan.add(armR);
+        if (i % 2 === 0) {
+          const flag = new THREE.Mesh(new THREE.PlaneGeometry(0.34, 0.22), hurdleRedMat);
+          flag.position.set(0.42, 1.42, 0);
+          fan.add(flag);
+        }
+        fan.position.set(side * (3.5 + (i % 2) * 0.6), 0, (i - n / 2) * 0.55);
+        fan.rotation.y = side > 0 ? -1.2 : 1.2;
+        g.add(fan);
+        fans.push({ fan, armL, armR, phase: Math.random() * 6 });
+      }
+      const sign = signBoard(['加油！517'], { bg: '#ffffff', fg: '#dc2626', border: '#dc2626', w: 512, h: 128 }, 1.4, 0.36, 1.2);
+      sign.position.set(side * 4.3, 0, 0);
+      sign.rotation.y = side > 0 ? -0.6 : 0.6;
+      g.add(sign);
+      g.userData.fans = fans;
+      addProp(g, () => {
+        const p = addPoints(100);
+        showBonusPopup('📣 加油團 +' + p, 'bg-pink-500/90 text-white');
+        playSfx('cheer');
+      });
+    }
+    function spawnStationTent(withSign) {
+      [-1, 1].forEach((side) => {
+        const g = new THREE.Group();
+        const table = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.08, 1.6), whiteMat);
+        table.position.y = 0.75;
+        g.add(table);
+        for (let c = 0; c < 6; c++) {
+          const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.05, 0.14, 8), c % 2 ? drinkBlueMat : energyGoldMat);
+          cup.position.set(-0.3 + (c % 3) * 0.3, 0.86, -0.4 + Math.floor(c / 3) * 0.8);
+          g.add(cup);
+        }
+        const roof = new THREE.Mesh(new THREE.ConeGeometry(1.3, 0.6, 4), side > 0 ? archBlue : archRed);
+        roof.position.y = 2.35;
+        roof.rotation.y = Math.PI / 4;
+        g.add(roof);
+        [[-0.6, -0.8], [0.6, -0.8], [-0.6, 0.8], [0.6, 0.8]].forEach(([x, z]) => {
+          const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 2.1, 6), lampPoleMat);
+          leg.position.set(x, 1.05, z);
+          g.add(leg);
+        });
+        if (withSign && side < 0) {
+          const s = signBoard(['補給站 WATER'], { bg: '#0ea5e9', fg: '#ffffff', w: 512, h: 128 }, 1.6, 0.4, 2.0);
+          s.position.set(0.4, 0, 0);
+          s.rotation.y = 0.5;
+          g.add(s);
+        }
+        g.position.x = side * 4.0;
+        addProp(g);
+      });
+    }
+    function spawnFinishArch() {
+      const g = buildArch(2.6, 0.38, archBlue, archWhite, { text: 'FINISH 42.195K', bg: '#1d4ed8', fg: '#ffffff' });
+      addProp(g);
+      for (let i = 0; i < 2; i++) setTimeout(() => { if (phase === 'running') spawnCheerSquad(); }, 300 + i * 500);
+    }
+
+    // ===== 13b. Kanazawa landmarks (block props along the real course) =====
+    const kzWood = regMat(new THREE.MeshStandardMaterial({ color: '#8b5a2b', roughness: 0.8 }));
+    const kzDark = regMat(new THREE.MeshStandardMaterial({ color: '#4a2e1a', roughness: 0.85 }));
+    const kzStone = regMat(new THREE.MeshStandardMaterial({ color: '#a8a29e', roughness: 0.9 }));
+    const kzSteel = regMat(new THREE.MeshStandardMaterial({ color: '#3f9a5f', roughness: 0.5, metalness: 0.3 }));
+    const kzPine = regMat(new THREE.MeshStandardMaterial({ color: '#1f5f3a', roughness: 0.85 }));
+    const kzRoof = regMat(new THREE.MeshStandardMaterial({ color: '#475569', roughness: 0.7 }));
+    const kzPond = regMat(new THREE.MeshStandardMaterial({ color: '#4fa3c7', roughness: 0.2, metalness: 0.2 }));
+    const kzLantern = regMat(new THREE.MeshStandardMaterial({ color: '#dc2626', emissive: '#b91c1c', emissiveIntensity: 0.6 }));
+    const kzAwnings = ['#ef4444', '#f59e0b', '#2563eb', '#16a34a'].map((c) => regMat(new THREE.MeshStandardMaterial({ color: c, roughness: 0.6 })));
+    function kzBox(g, mat, w, h, d, x, y, z, ry) {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+      m.position.set(x, y, z);
+      if (ry) m.rotation.y = ry;
+      m.castShadow = true;
+      g.add(m);
+      return m;
+    }
+    function kzSign(g, L, x, z) {
+      const s = signBoard([L.name], { bg: '#0f766e', fg: '#ffffff', border: '#fde68a', w: 512, h: 128 }, 1.9, 0.48, 1.25);
+      s.position.set(x, 0, z || 0);
+      s.rotation.y = x < 0 ? 0.4 : -0.4;
+      g.add(s);
+    }
+    function kzPineTree(g, x, z, s) {
+      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.1 * s, 0.14 * s, 1.2 * s, 8), kzDark);
+      trunk.position.set(x, 0.6 * s, z); trunk.castShadow = true; g.add(trunk);
+      [[0.9, 1.2], [0.7, 1.6], [0.45, 2.0]].forEach(([r, y]) => {
+        const c = new THREE.Mesh(new THREE.ConeGeometry(r * s, 0.6 * s, 12), kzPine);
+        c.position.set(x, y * s, z); c.castShadow = true; g.add(c);
+      });
+    }
+    function buildLandmark(L) {
+      const g = new THREE.Group();
+      if (L.kind === 'gate') {
+        // Station gate: two twisted wooden pillars and a broad roof high above the road
+        [-1, 1].forEach((sd) => {
+          for (let k = 0; k < 9; k++) kzBox(g, kzWood, 0.6, 0.52, 0.6, sd * 3.7 + Math.sin(k * 0.8) * 0.16, 0.26 + k * 0.5, Math.cos(k * 0.8) * 0.16, k * 0.2);
+        });
+        kzBox(g, kzDark, 9.0, 0.35, 1.8, 0, 4.75, 0);
+        kzBox(g, kzWood, 8.0, 0.3, 1.2, 0, 4.42, 0);
+        kzSign(g, L, -4.9, 1.6);
+      } else if (L.kind === 'bridge') {
+        // Green steel truss along both kerbs, cross beams overhead
+        [-1, 1].forEach((sd) => {
+          const x = sd * 3.35;
+          kzBox(g, kzSteel, 0.2, 0.2, 7.2, x, 0.45, 0);
+          for (let k = -3; k <= 3; k++) {
+            const h = 2.4 + (1 - (k / 3) * (k / 3));
+            kzBox(g, kzSteel, 0.14, h - 0.45, 0.14, x, 0.45 + (h - 0.45) / 2, k * 1.15);
+            if (k < 3) {
+              const h2 = 2.4 + (1 - ((k + 1) / 3) * ((k + 1) / 3));
+              kzBox(g, kzSteel, 0.18, 0.18, 1.2, x, (h + h2) / 2, k * 1.15 + 0.575);
+            }
+          }
+        });
+        for (let k = -2; k <= 2; k++) kzBox(g, kzSteel, 6.9, 0.14, 0.14, 0, 2.45 + (1 - (k / 3) * (k / 3)), k * 1.15);
+        kzSign(g, L, -4.4, 4.5);
+      } else if (L.kind === 'stonebridge') {
+        [-1, 1].forEach((sd) => {
+          kzBox(g, kzStone, 0.35, 0.75, 7.5, sd * 3.35, 0.375, 0);
+          for (let k = -3; k <= 3; k += 2) kzBox(g, kzStone, 0.45, 0.95, 0.45, sd * 3.35, 0.475, k * 1.2);
+        });
+        [-2.4, 2.4].forEach((z) => {
+          kzBox(g, lampPoleMat, 0.12, 2.6, 0.12, -3.35, 2.05, z);
+          kzBox(g, lampBulbMat, 0.35, 0.35, 0.35, -3.35, 3.5, z);
+        });
+        kzSign(g, L, -4.6, 4.2);
+      } else if (L.kind === 'garden') {
+        // Two-legged stone lantern by a pond, with layered pines
+        kzBox(g, kzPond, 3.2, 0.05, 4.5, -6.0, 0.04, 0);
+        kzBox(g, kzStone, 0.9, 0.5, 0.9, -4.2, 0.25, 0.2);
+        kzBox(g, kzStone, 0.18, 1.0, 0.18, -4.2, 1.0, 0.2);
+        kzBox(g, kzStone, 0.18, 1.5, 0.18, -5.0, 0.75, 0.2);
+        kzBox(g, kzStone, 0.7, 0.45, 0.6, -4.6, 1.7, 0.2);
+        kzBox(g, kzStone, 1.5, 0.16, 1.2, -4.6, 2.0, 0.2);
+        kzBox(g, kzStone, 0.3, 0.3, 0.3, -4.6, 2.22, 0.2);
+        kzPineTree(g, -6.6, -2.4, 1.4); kzPineTree(g, -7.4, 1.8, 1.7); kzPineTree(g, -5.4, 3.4, 1.1);
+        kzSign(g, L, -3.9, -2.4);
+      } else if (L.kind === 'market') {
+        for (let k = 0; k < 4; k++) {
+          const z = -3.3 + k * 2.2;
+          kzBox(g, kzWood, 1.4, 0.9, 1.9, -4.6, 0.45, z);
+          const aw = kzBox(g, kzAwnings[k], 1.8, 0.12, 2.0, -4.35, 2.1, z);
+          aw.rotation.z = -0.25;
+          [-1, 1].forEach((s) => kzBox(g, lampPoleMat, 0.08, 2.0, 0.08, -5.2, 1.0, z + s * 0.9));
+          // crushed-ice tray with fresh catch, tilted toward the street
+          const tray = new THREE.Group(); tray.position.set(-4.55, 0.95, z); tray.rotation.z = -0.28; g.add(tray);
+          kzBox(tray, fishIce, 1.3, 0.08, 1.8, 0, 0, 0);
+          if (k % 2 === 0) {
+            for (let c = 0; c < 3; c++) addCrab(tray, -0.25 + (c % 2) * 0.35, -0.55 + c * 0.55);
+            for (let c = 0; c < 3; c++) addFish(tray, fishRed, 0.3, -0.6 + c * 0.6, 0.8);
+          } else {
+            for (let c = 0; c < 5; c++) addFish(tray, c % 2 ? fishBlue : fishSilver, -0.3 + (c % 2) * 0.45, -0.7 + c * 0.35, 1.1);
+          }
+          const tag = signBoard([k % 2 === 0 ? '香箱蟹' : '寒ブリ'], { bg: '#fffbeb', fg: '#b91c1c', border: '#b91c1c', w: 256, h: 128 }, 0.5, 0.25, 1.05);
+          tag.position.set(-3.85, 0, z + 0.75); tag.rotation.y = Math.PI / 2; g.add(tag);
+        }
+        kzSign(g, L, -3.9, 5.0);
+      } else if (L.kind === 'machiya') {
+        // Wooden townhouses with fine lattice fronts and red lanterns
+        for (let k = 0; k < 4; k++) {
+          const z = -4.5 + k * 3.0;
+          kzBox(g, kzDark, 2.4, 2.7, 2.8, -5.6, 1.35, z);
+          kzBox(g, kzRoof, 2.9, 0.22, 3.0, -5.5, 2.8, z);
+          kzBox(g, kzRoof, 2.9, 0.18, 3.0, -5.5, 1.45, z);
+          for (let s = -5; s <= 5; s++) {
+            kzBox(g, kzWood, 0.06, 1.1, 0.07, -4.38, 0.75, z + s * 0.24);
+            kzBox(g, kzWood, 0.06, 0.9, 0.07, -4.38, 2.05, z + s * 0.24);
+          }
+          const lan = new THREE.Mesh(new THREE.SphereGeometry(0.2, 14, 12), kzLantern);
+          lan.scale.y = 1.3; lan.position.set(-4.1, 1.15, z + 1.2); g.add(lan);
+        }
+        kzSign(g, L, 3.9, 0);
+      } else if (L.kind === 'park') {
+        kzPineTree(g, -5.2, -2.0, 1.3); kzPineTree(g, -6.4, 1.5, 1.6); kzPineTree(g, 5.4, 0.5, 1.2);
+        kzSign(g, L, -3.9, 3.0);
+      } else {
+        kzSign(g, L, -3.9, 0);
+      }
+      return g;
+    }
+    // ===== Geisha cheer squad with paper umbrellas (Kenroku-en) =====
+    const geishaKimono = ['#b91c1c', '#6d28d9', '#db2777', '#0f766e'].map((c) => regMat(new THREE.MeshStandardMaterial({ color: c, roughness: 0.6 })));
+    const geishaObi = regMat(new THREE.MeshStandardMaterial({ color: '#facc15', roughness: 0.45, metalness: 0.25 }));
+    const geishaFace = regMat(new THREE.MeshStandardMaterial({ color: '#fbf7f2', roughness: 0.5 }));
+    const geishaHair = regMat(new THREE.MeshStandardMaterial({ color: '#111827', roughness: 0.35 }));
+    const geishaLip = regMat(new THREE.MeshStandardMaterial({ color: '#dc2626', roughness: 0.4 }));
+    const geishaPin = regMat(new THREE.MeshStandardMaterial({ color: '#f9a8d4', roughness: 0.5, emissive: '#be185d', emissiveIntensity: 0.15 }));
+    const wagasaA = ['#dc2626', '#6d28d9', '#ea580c', '#be185d'].map((c) => regMat(new THREE.MeshStandardMaterial({ color: c, roughness: 0.7, side: THREE.DoubleSide })));
+    const wagasaB = regMat(new THREE.MeshStandardMaterial({ color: '#fff7ed', roughness: 0.7, side: THREE.DoubleSide }));
+    const wagasaRib = regMat(new THREE.MeshStandardMaterial({ color: '#7c4a21', roughness: 0.7 }));
+    const sensuMat = regMat(new THREE.MeshStandardMaterial({ color: '#fef3c7', roughness: 0.6, side: THREE.DoubleSide, emissive: '#f59e0b', emissiveIntensity: 0.1 }));
+    function gMesh(parent, geo, mat, x, y, z) { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true; parent.add(m); return m; }
+    function buildGeisha(i) {
+      const g = new THREE.Group();
+      const kim = geishaKimono[i % 4];
+      gMesh(g, new THREE.CylinderGeometry(0.15, 0.3, 0.95, 16), kim, 0, 0.48, 0);              // kimono
+      gMesh(g, new THREE.CylinderGeometry(0.19, 0.2, 0.17, 16), geishaObi, 0, 0.72, 0);         // obi
+      gMesh(g, new THREE.BoxGeometry(0.34, 0.2, 0.1), geishaObi, 0, 0.75, -0.21);              // obi bow
+      gMesh(g, new THREE.CylinderGeometry(0.06, 0.07, 0.12, 10), geishaFace, 0, 1.0, 0);        // neck
+      const head = new THREE.Group(); head.position.y = 1.18; g.add(head);
+      gMesh(head, new THREE.SphereGeometry(0.19, 16, 14), geishaFace, 0, 0, 0);
+      [-1, 1].forEach((s) => gMesh(head, new THREE.BoxGeometry(0.05, 0.016, 0.02), geishaHair, s * 0.07, 0.02, 0.18));
+      gMesh(head, new THREE.SphereGeometry(0.03, 8, 6), geishaLip, 0, -0.08, 0.175).scale.set(1.3, 0.7, 0.6);
+      const hair = gMesh(head, new THREE.SphereGeometry(0.21, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.55), geishaHair, 0, 0.03, -0.02);
+      hair.rotation.x = -0.35;
+      gMesh(head, new THREE.SphereGeometry(0.13, 12, 10), geishaHair, 0, 0.23, -0.06).scale.set(1.3, 0.85, 1);   // bun
+      [-1, 1].forEach((s) => gMesh(head, new THREE.SphereGeometry(0.08, 10, 8), geishaHair, s * 0.17, 0.06, -0.05));
+      [[0.15, 0.24, 0.02], [0.2, 0.18, 0.0], [-0.17, 0.22, 0.0]].forEach(([x, y, z]) => gMesh(head, new THREE.SphereGeometry(0.04, 8, 6), geishaPin, x, y, z)); // kanzashi flowers
+      // right arm up holding the wagasa
+      const armR = new THREE.Group(); armR.position.set(-0.2, 0.92, 0); armR.rotation.z = -2.55; g.add(armR);
+      gMesh(armR, new THREE.CylinderGeometry(0.07, 0.09, 0.4, 10), kim, 0, -0.2, 0);
+      // the umbrella: tilt group + spinning canopy
+      const tilt = new THREE.Group(); tilt.position.set(-0.38, 1.24, 0.04); tilt.rotation.z = 0.18; g.add(tilt);
+      gMesh(tilt, new THREE.CylinderGeometry(0.014, 0.014, 0.95, 6), wagasaRib, 0, 0.47, 0);
+      const spin = new THREE.Group(); spin.position.y = 1.02; tilt.add(spin);
+      const seg = 10;
+      for (let k = 0; k < seg; k++) {
+        gMesh(spin, new THREE.ConeGeometry(0.68, 0.3, 3, 1, true, (k / seg) * Math.PI * 2, (Math.PI * 2) / seg), k % 2 ? wagasaB : wagasaA[i % 4], 0, 0, 0);
+      }
+      for (let k = 0; k < 10; k++) {
+        const rib = gMesh(spin, new THREE.BoxGeometry(0.012, 0.012, 0.7), wagasaRib, 0, -0.04, 0);
+        rib.rotation.set(0.38, (k / 10) * Math.PI * 2, 0, 'YXZ');
+        rib.position.set(Math.sin((k / 10) * Math.PI * 2) * 0.33, -0.06, Math.cos((k / 10) * Math.PI * 2) * 0.33);
+      }
+      gMesh(spin, new THREE.SphereGeometry(0.04, 8, 6), wagasaRib, 0, 0.16, 0);
+      // left arm waving a folding fan
+      const armL = new THREE.Group(); armL.position.set(0.2, 0.92, 0); armL.rotation.z = 2.2; g.add(armL);
+      gMesh(armL, new THREE.CylinderGeometry(0.07, 0.09, 0.4, 10), kim, 0, -0.2, 0);
+      const fan = gMesh(armL, new THREE.CircleGeometry(0.24, 14, 0, Math.PI), sensuMat, 0, -0.42, 0);
+      fan.rotation.z = Math.PI;
+      return { g, spin, armL };
+    }
+    function spawnGeishaSquad() {
+      const g = new THREE.Group();
+      const dancers = [];
+      for (let i = 0; i < 4; i++) {
+        const d = buildGeisha(i);
+        d.g.position.set(2.75 + (i % 2) * 0.55, 0, -2.4 + i * 1.5);
+        d.g.rotation.y = -1.95;           // face the road and the approaching runner
+        g.add(d.g);
+        dancers.push({ g: d.g, spin: d.spin, armL: d.armL, phase: i * 0.9 });
+      }
+      const sign = signBoard(['がんばって！'], { bg: '#fff1f2', fg: '#be123c', border: '#be123c', w: 512, h: 128 }, 1.5, 0.38, 1.35);
+      sign.position.set(3.5, 0, 3.6);
+      sign.rotation.y = -0.5;
+      g.add(sign);
+      g.userData.geisha = dancers;
+      addProp(g, () => {
+        const p = addPoints(150);
+        announce('🌸 藝妓加油團', '撐著和傘為你加油！がんばって！', 1800);
+        showBonusPopup('🌸 藝妓加油 +' + p, 'bg-rose-500/90 text-white');
+        playSfx('cheer');
+      });
+      g.position.z = SPAWN_Z + 6;           // just after the garden sign
+    }
+
+    // ===== Omicho fish vendors (catch + shouting vendors) =====
+    const fishIce = regMat(new THREE.MeshStandardMaterial({ color: '#e0f2fe', roughness: 0.25, metalness: 0.1 }));
+    const fishSilver = regMat(new THREE.MeshStandardMaterial({ color: '#cbd5e1', roughness: 0.25, metalness: 0.55 }));
+    const fishBlue = regMat(new THREE.MeshStandardMaterial({ color: '#475569', roughness: 0.3, metalness: 0.45 }));
+    const fishRed = regMat(new THREE.MeshStandardMaterial({ color: '#ef4444', roughness: 0.35, metalness: 0.2 }));
+    const crabMat = regMat(new THREE.MeshStandardMaterial({ color: '#ea580c', roughness: 0.45 }));
+    const fishEye = regMat(new THREE.MeshStandardMaterial({ color: '#111827', roughness: 0.2 }));
+    const vendorApron = regMat(new THREE.MeshStandardMaterial({ color: '#1e3a8a', roughness: 0.65 }));
+    const vendorBoot = regMat(new THREE.MeshStandardMaterial({ color: '#fbbf24', roughness: 0.5 }));
+    const vendorShirt = ['#f8fafc', '#fde68a', '#bae6fd'].map((c) => regMat(new THREE.MeshStandardMaterial({ color: c, roughness: 0.7 })));
+    function addFish(parent, mat, x, z, len) {
+      const f = new THREE.Group(); f.position.set(x, 0.07, z); f.rotation.y = Math.PI / 2 + (Math.random() - 0.5) * 0.3; parent.add(f);
+      gMesh(f, new THREE.SphereGeometry(0.1, 10, 8), mat, 0, 0, 0).scale.set(len * 2.2, 0.55, 0.9);
+      const tail = gMesh(f, new THREE.ConeGeometry(0.08, 0.14, 4), mat, -0.25 * len - 0.02, 0, 0);
+      tail.rotation.z = Math.PI / 2; tail.scale.set(1, 1, 0.3);
+      gMesh(f, new THREE.SphereGeometry(0.018, 6, 4), fishEye, 0.17 * len, 0.03, 0.06);
+    }
+    function addCrab(parent, x, z) {
+      const c = new THREE.Group(); c.position.set(x, 0.08, z); c.rotation.y = Math.random() * 6; parent.add(c);
+      gMesh(c, new THREE.SphereGeometry(0.13, 12, 8), crabMat, 0, 0, 0).scale.set(1.2, 0.45, 1);
+      for (let k = 0; k < 8; k++) {
+        const s = k < 4 ? -1 : 1, a = (k % 4 - 1.5) * 0.45;
+        const leg = gMesh(c, new THREE.CylinderGeometry(0.014, 0.012, 0.26, 4), crabMat, s * Math.cos(a) * 0.2, -0.01, Math.sin(a) * 0.2);
+        leg.rotation.set(0, -a * s, s * 1.25);
+      }
+      [-1, 1].forEach((s) => gMesh(c, new THREE.SphereGeometry(0.05, 6, 5), crabMat, 0.06 * s, 0.02, 0.16).scale.set(1, 0.7, 1.4));
+    }
+    function buildFishVendor(i) {
+      const g = new THREE.Group();
+      const body = new THREE.Group(); g.add(body);
+      [-1, 1].forEach((s) => gMesh(body, new THREE.CylinderGeometry(0.07, 0.08, 0.42, 8), vendorBoot, s * 0.09, 0.21, 0));
+      gMesh(body, new THREE.CylinderGeometry(0.13, 0.13, 0.22, 10), vendorApron, 0, 0.52, 0);
+      gMesh(body, new THREE.CylinderGeometry(0.17, 0.15, 0.42, 12), vendorShirt[i % 3], 0, 0.82, 0);
+      gMesh(body, new THREE.BoxGeometry(0.3, 0.62, 0.05), vendorApron, 0, 0.62, 0.15);        // rubber apron
+      const head = new THREE.Group(); head.position.y = 1.18; body.add(head);
+      gMesh(head, new THREE.SphereGeometry(0.17, 14, 12), taikoSkinTone, 0, 0, 0);
+      gMesh(head, new THREE.SphereGeometry(0.175, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.42), taikoHair, 0, 0.03, 0);
+      gMesh(head, new THREE.TorusGeometry(0.17, 0.035, 6, 18), i % 2 ? taikoBand : taikoPants, 0, 0.05, 0).rotation.x = Math.PI / 2; // twisted towel
+      [-1, 1].forEach((s) => gMesh(head, new THREE.SphereGeometry(0.022, 6, 6), taikoHair, s * 0.06, 0.01, 0.155));
+      const mouth = gMesh(head, new THREE.SphereGeometry(0.04, 8, 6), fishEye, 0, -0.07, 0.15);
+      mouth.scale.set(1.2, 1, 0.5);
+      // right arm: cupped at the mouth (calling out); left arm: waving the catch
+      const armR = new THREE.Group(); armR.position.set(-0.2, 1.0, 0.02); armR.rotation.set(-1.9, 0, 0.75); body.add(armR);
+      gMesh(armR, new THREE.CylinderGeometry(0.05, 0.06, 0.34, 8), vendorShirt[i % 3], 0, -0.17, 0);
+      gMesh(armR, new THREE.SphereGeometry(0.055, 8, 6), taikoSkinTone, 0, -0.36, 0);
+      const armL = new THREE.Group(); armL.position.set(0.2, 1.0, 0.02); body.add(armL);
+      gMesh(armL, new THREE.CylinderGeometry(0.05, 0.06, 0.34, 8), vendorShirt[i % 3], 0, -0.17, 0);
+      gMesh(armL, new THREE.SphereGeometry(0.055, 8, 6), taikoSkinTone, 0, -0.36, 0);
+      const held = new THREE.Group(); held.position.set(0, -0.46, 0); armL.add(held);
+      if (i % 2) addCrab(held, 0, 0); else addFish(held, fishSilver, 0, 0, 1.2);
+      held.rotation.x = Math.PI / 2;
+      return { g, body, armL, mouth };
+    }
+    function fishBubble(text) {
+      const mat = regMat(new THREE.SpriteMaterial({ map: textTexture([text], { bg: '#ffffff', fg: '#b91c1c', border: '#0f172a', w: 512, h: 128 }), transparent: true }));
+      const s = new THREE.Sprite(mat); s.scale.set(1.5, 0.38, 1);
+      return s;
+    }
+    const FISH_SHOUTS = ['いらっしゃい！', 'がんばれ〜！', 'カニ安いよ！', 'ファイト〜！'];
+    function shoutFishVendors() {
+      if (!isSfxOn) return;
+      playSfx('cheer');
+      try {
+        if (!('speechSynthesis' in window)) return;
+        speechSynthesis.cancel();
+        const ja = speechSynthesis.getVoices().filter((v) => /^ja/i.test(v.lang));
+        ['いらっしゃい、いらっしゃい！', 'がんばれー！', 'カニ安いよー！', 'ファイトー！'].forEach((t, i) => {
+          const u = new SpeechSynthesisUtterance(t);
+          u.lang = 'ja-JP';
+          if (ja.length) u.voice = ja[i % ja.length];
+          u.rate = 1.25; u.pitch = [0.7, 1.2, 0.6, 1.0][i]; u.volume = 1;
+          speechSynthesis.speak(u);
+        });
+      } catch (e) { /* speech not available: the sfx is enough */ }
+    }
+    function spawnFishVendors() {
+      const g = new THREE.Group();
+      const vendors = [];
+      [-2.2, 0, 2.2, 4.3].forEach((z, i) => {
+        const v = buildFishVendor(i);
+        v.g.position.set(-3.4, 0, z);
+        v.g.rotation.y = 1.95;               // face the road and the oncoming runner
+        const b = fishBubble(FISH_SHOUTS[i]);
+        b.position.set(-3.1, 1.95, z);
+        g.add(v.g); g.add(b);
+        vendors.push({ ...v, bubble: b, phase: i * 1.3 });
+      });
+      g.userData.fish = { vendors, shouted: false };
+      addProp(g, () => {
+        const p = addPoints(150);
+        announce('🐟 近江町魚販加油', '「いらっしゃい！がんばれ！」魚販大叔們幫你吆喝', 1800);
+        showBonusPopup('🦀 魚販吆喝 +' + p, 'bg-sky-600/90 text-white');
+      });
+    }
+
+    // ===== Taiko drum troupe =====
+    const taikoHappi = ['#1e3a8a', '#b91c1c', '#1e3a8a'].map((c) => regMat(new THREE.MeshStandardMaterial({ color: c, roughness: 0.6 })));
+    const taikoPants = regMat(new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.7 }));
+    const taikoSkinTone = regMat(new THREE.MeshStandardMaterial({ color: '#f5c8a0', roughness: 0.55 }));
+    const taikoHair = regMat(new THREE.MeshStandardMaterial({ color: '#1f2937', roughness: 0.4 }));
+    const taikoBand = regMat(new THREE.MeshStandardMaterial({ color: '#dc2626', roughness: 0.5 }));
+    const taikoWood = regMat(new THREE.MeshStandardMaterial({ color: '#7c2d12', roughness: 0.55 }));
+    const taikoStand = regMat(new THREE.MeshStandardMaterial({ color: '#3f2a1d', roughness: 0.7 }));
+    const taikoStick = regMat(new THREE.MeshStandardMaterial({ color: '#fde68a', roughness: 0.6 }));
+    const taikoRope = regMat(new THREE.MeshStandardMaterial({ color: '#facc15', roughness: 0.5, metalness: 0.3 }));
+    const taikoSkin = (() => {
+      const c = document.createElement('canvas'); c.width = c.height = 128;
+      const x = c.getContext('2d');
+      x.fillStyle = '#f1e2c4'; x.fillRect(0, 0, 128, 128);
+      x.fillStyle = '#b91c1c';
+      for (let k = 0; k < 3; k++) {   // mitsudomoe
+        const a = k * Math.PI * 2 / 3;
+        x.beginPath(); x.arc(64 + Math.cos(a) * 20, 64 + Math.sin(a) * 20, 15, 0, Math.PI * 2); x.fill();
+        x.beginPath(); x.arc(64 + Math.cos(a + 0.9) * 26, 64 + Math.sin(a + 0.9) * 26, 7, 0, Math.PI * 2); x.fill();
+      }
+      x.strokeStyle = '#111827'; x.lineWidth = 5; x.beginPath(); x.arc(64, 64, 60, 0, Math.PI * 2); x.stroke();
+      const tx = new THREE.CanvasTexture(c);
+      return regMat(new THREE.MeshStandardMaterial({ map: tx, roughness: 0.6 }));
+    })();
+    const taikoBarrelGeo = new THREE.LatheGeometry([[0.26, -0.22], [0.31, -0.11], [0.33, 0], [0.31, 0.11], [0.26, 0.22]].map(([r, y]) => new THREE.Vector2(r, y)), 18);
+    function buildDrum(scale, skinMat) {
+      const d = new THREE.Group();
+      gMesh(d, taikoBarrelGeo, taikoWood, 0, 0, 0);
+      [-1, 1].forEach((s) => {
+        const sk = gMesh(d, new THREE.CircleGeometry(0.265, 20), skinMat, 0, s * 0.221, 0);
+        sk.rotation.x = -s * Math.PI / 2;
+        gMesh(d, new THREE.TorusGeometry(0.27, 0.018, 6, 20), taikoStand, 0, s * 0.215, 0).rotation.x = Math.PI / 2;
+      });
+      gMesh(d, new THREE.TorusGeometry(0.332, 0.02, 6, 20), taikoRope, 0, 0, 0).rotation.x = Math.PI / 2;
+      d.scale.setScalar(scale);
+      return d;
+    }
+    function buildTaikoDrummer(i) {
+      const g = new THREE.Group();
+      // slanted stand + drum, skin facing the player
+      const drumUnit = new THREE.Group(); drumUnit.position.set(0, 0, 0.5); g.add(drumUnit);
+      [[-0.22, 0.1], [0.22, 0.1], [-0.22, -0.18], [0.22, -0.18]].forEach(([x, z]) => gMesh(drumUnit, new THREE.CylinderGeometry(0.025, 0.025, 0.55, 6), taikoStand, x, 0.27, z));
+      const drum = buildDrum(1, taikoSkin);
+      drum.position.y = 0.62; drum.rotation.x = -0.55; drumUnit.add(drum);
+      // drummer
+      const body = new THREE.Group(); g.add(body);
+      gMesh(body, new THREE.CylinderGeometry(0.11, 0.14, 0.5, 10), taikoPants, 0, 0.25, 0);
+      gMesh(body, new THREE.CylinderGeometry(0.17, 0.2, 0.46, 12), taikoHappi[i % 3], 0, 0.72, 0);
+      gMesh(body, new THREE.CylinderGeometry(0.205, 0.205, 0.08, 12), taikoBand, 0, 0.56, 0);   // obi sash
+      gMesh(body, new THREE.BoxGeometry(0.05, 0.4, 0.02), taikoPants, -0.06, 0.74, 0.17).rotation.z = -0.25; // happi collar
+      gMesh(body, new THREE.BoxGeometry(0.05, 0.4, 0.02), taikoPants, 0.06, 0.74, 0.17).rotation.z = 0.25;
+      const head = new THREE.Group(); head.position.y = 1.12; body.add(head);
+      gMesh(head, new THREE.SphereGeometry(0.17, 14, 12), taikoSkinTone, 0, 0, 0);
+      gMesh(head, new THREE.SphereGeometry(0.175, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.45), taikoHair, 0, 0.02, -0.01);
+      gMesh(head, new THREE.TorusGeometry(0.172, 0.03, 6, 18), taikoBand, 0, 0.06, 0).rotation.x = Math.PI / 2;  // hachimaki
+      gMesh(head, new THREE.BoxGeometry(0.06, 0.12, 0.03), taikoBand, 0.05, 0.02, -0.18).rotation.z = 0.5;       // knot tail
+      [-1, 1].forEach((s) => gMesh(head, new THREE.SphereGeometry(0.022, 6, 6), taikoHair, s * 0.06, 0, 0.155));
+      const arms = [-1, 1].map((s) => {
+        const a = new THREE.Group(); a.position.set(s * 0.21, 0.92, 0.02); body.add(a);
+        gMesh(a, new THREE.CylinderGeometry(0.05, 0.06, 0.36, 8), taikoHappi[i % 3], 0, -0.18, 0);
+        gMesh(a, new THREE.SphereGeometry(0.055, 8, 6), taikoSkinTone, 0, -0.38, 0);
+        const stick = gMesh(a, new THREE.CylinderGeometry(0.018, 0.022, 0.42, 6), taikoStick, 0, -0.52, 0.12);
+        stick.rotation.x = 0.9;
+        return a;
+      });
+      return { g, body, arms, drum };
+    }
+    function spawnTaikoTroupe(T) {
+      const g = new THREE.Group();
+      const s = T.side, players = [];
+      // big o-daiko on a stand, skin facing the course
+      const odaiko = new THREE.Group(); odaiko.position.set(s * 4.3, 0, 0); g.add(odaiko);
+      [-0.45, 0.45].forEach((z) => {
+        gMesh(odaiko, new THREE.BoxGeometry(0.1, 1.15, 0.1), taikoStand, 0, 0.57, z);
+      });
+      gMesh(odaiko, new THREE.BoxGeometry(0.12, 0.1, 1.1), taikoStand, 0, 0.1, 0);
+      const big = buildDrum(2.3, taikoSkin);
+      big.position.y = 1.15; big.rotation.z = Math.PI / 2; odaiko.add(big);
+      // three drummers in a row in front of it
+      for (let i = 0; i < 3; i++) {
+        const p = buildTaikoDrummer(i);
+        p.g.position.set(s * (3.4 + (i === 1 ? 0.35 : 0)), 0, -1.6 + i * 1.6);
+        p.g.rotation.y = s > 0 ? -1.9 : 1.9;    // face the road and the oncoming runner
+        g.add(p.g);
+        players.push({ ...p, phase: i === 1 ? Math.PI : 0 });
+      }
+      // nobori banners
+      [[-3.2, '太鼓'], [3.2, '金澤']].forEach(([z, txt]) => {
+        gMesh(g, new THREE.CylinderGeometry(0.03, 0.03, 2.4, 6), taikoStand, s * 4.0, 1.2, z);
+        const flag = signBoard([txt], { bg: z < 0 ? '#b91c1c' : '#1e3a8a', fg: '#ffffff', border: '#facc15', w: 128, h: 256 }, 0.42, 0.9, 1.35);
+        flag.position.set(s * 4.0 - s * 0.24, 0, z);
+        flag.rotation.y = s > 0 ? -Math.PI / 2 : Math.PI / 2;
+        g.add(flag);
+      });
+      const sign = signBoard(['ドンドン！ファイト！'], { bg: '#fff7ed', fg: '#9a3412', border: '#9a3412', w: 512, h: 128 }, 1.6, 0.38, 1.35);
+      sign.position.set(s * 3.6, 0, 3.9);
+      sign.rotation.y = s > 0 ? -0.5 : 0.5;
+      g.add(sign);
+      g.userData.taiko = { players, big };
+      addProp(g, () => {
+        const p = addPoints(150);
+        announce(T.title, T.sub, 1800);
+        showBonusPopup('🥁 太鼓加油 +' + p, 'bg-orange-600/90 text-white');
+        playSfx('taiko');
+      });
+      g.position.z = SPAWN_Z + 4;
+    }
+
+    function spawnLandmark(L) {
+      if (L.kind === 'garden') spawnGeishaSquad();
+      if (L.kind === 'market') spawnFishVendors();
+      addProp(buildLandmark(L), () => {
+        announce('📍 ' + L.name, L.sub, 2000);
+        const p = addPoints(80);
+        showBonusPopup('🗾 ' + L.name + ' +' + p, 'bg-teal-500/90 text-slate-950');
+        playSfx('km');
+      });
+    }
+
+    // ===== 14. Actions =====
+    function triggerJump() {
+      if (phase !== 'running') return;
+      if (isSliding) { isSliding = false; slideTimer = 0; }
+      slideQueued = false;
+      if (isGrounded || jumpCount < MAX_JUMPS) {
+        jumpVel = jumpCount === 0 ? JUMP_FORCE : JUMP_FORCE * 0.9;
+        isGrounded = false;
+        jumpCount += 1;
+        playSfx('jump');
+      }
+    }
+    function startSlide() {
+      isSliding = true;
+      slideTimer = SLIDE_TIME;
+      playSfx('slide');
+    }
+    function triggerSlide() {
+      if (phase !== 'running') return;
+      if (!isGrounded) {
+        jumpVel = Math.min(jumpVel, -16);
+        slideQueued = true;
+        return;
+      }
+      startSlide();
+    }
+
+    function setPlayUI() {
+      const map = {
+        ready: ['bg-slate-400', '準備'], running: ['bg-emerald-400 animate-pulse', '跑步中'],
+        paused: ['bg-slate-400', '已暫停'], over: ['bg-rose-400', '結束'], finished: ['bg-amber-400', '完賽']
+      };
+      const m = map[phase];
+      playDot.className = 'w-2 h-2 rounded-full ' + m[0];
+      playLabel.textContent = m[1];
+    }
+
+    function checkRecords() {
+      const msgs = [];
+      const fs = Math.floor(score);
+      if (fs > bestScore) { bestScore = fs; saveRec(REC.score, fs); msgs.push('最高分'); }
+      if (distKm > bestDist) { bestDist = distKm; saveRec(REC.dist, distKm); msgs.push('最遠距離'); }
+      refreshRecordsUI();
+      return msgs;
+    }
+
+    function triggerGameOver() {
+      phase = 'over';
+      setPlayUI();
+      playSfx('hit');
+      Music.jingle('over');
+      const msgs = checkRecords();
+      $('final-score').textContent = Math.floor(score);
+      $('final-dist').textContent = distKm.toFixed(2) + 'K';
+      $('final-time').textContent = fmtTime(simTime);
+      $('final-dodged').textContent = dodgedCount;
+      $('final-supply').textContent = supplyCount;
+      $('final-combo').textContent = maxCombo;
+      $('over-sub').textContent = ultraMode
+        ? bibLabel() + playerName + ' 的超馬挑戰結束（已完成全馬）'
+        : bibLabel() + playerName + ' 在 ' + distKm.toFixed(1) + 'K 倒下了…';
+      $('over-records').textContent = msgs.length ? '🎉 刷新個人紀錄：' + msgs.join('、') : '';
+      gameoverOverlay.classList.remove('hidden');
+      submitToLeaderboard('over-lb', { finished: ultraMode, time: ultraMode ? lastFinishSim : simTime });
+    }
+
+    function triggerFinish(finishSim) {
+      phase = 'finished';
+      setPlayUI();
+      Music.jingle('finish');
+      playSfx('levelup');
+      const msgs = checkRecords();
+      if (bestTime === 0 || finishSim < bestTime) { bestTime = finishSim; saveRec(REC.time, finishSim); msgs.push('最佳完賽時間'); }
+      refreshRecordsUI();
+      $('finish-time').textContent = fmtTime(finishSim);
+      $('finish-score').textContent = Math.floor(score);
+      $('finish-pace').textContent = fmtPace(finishSim / MARATHON);
+      $('finish-records').textContent = msgs.length ? '🎉 刷新個人紀錄：' + msgs.join('、') : '';
+      $('finish-sub').textContent = bibLabel() + playerName + ' · 42.195K';
+      finishOverlay.classList.remove('hidden');
+      lastFinishSim = finishSim;
+      submitToLeaderboard('finish-lb', { finished: true, time: finishSim });
+    }
+
+    function continueUltra() {
+      ultraMode = true;
+      finishOverlay.classList.add('hidden');
+      phase = 'running';
+      setPlayUI();
+      nextHillKm = distKm + 1.2;
+      announce('🔥 超馬模式', '沒有終點，看你能跑多遠！', 2000);
+      Music.start(7);
+    }
+
+    function resetGame() {
+      clearList(obstacles); clearList(supplies); clearList(props);
+      score = 0; dodgedCount = 0; supplyCount = 0; currentLevel = 1; stageIdx = 0;
+      distKm = 0; gameTime = 0; simTime = 0; lastKmSim = 0; lastKmInt = 0;
+      ultraMode = false; finishSpawned = false;
+      comboStreak = 0; maxCombo = 0; comboMult = 1;
+      hasShield = false; invulnTimer = 0; shieldTimer = 22;
+      slopeFactor = 1; slopeTarget = 1; slopeTilt = 0; world.rotation.x = 0;
+      hillState = 'none'; nextHillKm = 2.2 + Math.random() * 1.5;
+      hillIdx = 0; hillGrade = 0; lmIdx = 0; taikoIdx = 0; nextTurnKm = 0; drawMinimap(0);
+      nextCheerKm = 1.6 + Math.random() * 1.5;
+      nextStationIdx = 1; stationActiveUntil = -1; stationAnnounced = false;
+      kmSignSpawned = 0;
+      jumpY = 0; jumpVel = 0; isGrounded = true; jumpCount = 0;
+      isSliding = false; slideTimer = 0; slideQueued = false;
+      spawnTimer = 1.6; supplyTimer = 1.8;
+      runner.visible = true; bubble.visible = false;
+      applyTheme(STAGES[0], 1);
+      levelValEl.textContent = 'Lv.1';
+      stageValEl.textContent = STAGES[0].name;
+      scoreValEl.textContent = '0';
+      distValEl.textContent = '0.00';
+      timeValEl.textContent = fmtTime(0);
+      shieldBadge.classList.add('hidden');
+      updateComboUI(); updateSlopeUI();
+      gameoverOverlay.classList.add('hidden');
+      finishOverlay.classList.add('hidden');
+    }
+
+    function startRun() {
+      if (!readPlayerName()) return;
+      applyLook(getLook(playerName) || LOOK_DEFAULT);
+      ensureAudio();
+      resetGame();
+      startOverlay.classList.add('hidden');
+      phase = 'running';
+      setPlayUI();
+      Music.start(0);
+      announce('🏁 起跑！', '目標 42.195K · 加油 #517', 1800);
+    }
+
+    // ===== Player name & online leaderboard =====
+    // GitHub Pages 版：填入 Apps Script 網頁應用程式的 /exec 網址即可共用排行榜。
+    // Apps Script 版會自動改用 google.script.run，這裡留空也沒關係。
+    const LEADERBOARD_URL = ''; // preview build: leaderboard off
+    const NAME_KEY = 'marathon_517_name';
+    const nameInput = $('name-input');
+    const nameError = $('name-error');
+    let playerName = '';
+    let lastFinishSim = 0;
+    try { nameInput.value = localStorage.getItem(NAME_KEY) || ''; } catch {}
+
+    function readPlayerName() {
+      const v = nameInput.value.replace(/[<>\u0000-\u001f]/g, '').trim().slice(0, 12);
+      if (!v) {
+        nameError.classList.remove('hidden');
+        startOverlay.classList.remove('hidden');
+        nameInput.focus();
+        return false;
+      }
+      nameError.classList.add('hidden');
+      if (v !== playerName) { playerName = v; paintBibName(v); }
+      try { localStorage.setItem(NAME_KEY, v); } catch {}
+      return true;
+    }
+    nameInput.addEventListener('input', () => nameError.classList.add('hidden'));
+
+    let paintedBib = '517';
+    function cleanBib(v) { return String(v || '').replace(/\D/g, '').slice(0, 5).replace(/^0+(?=\d)/, ''); }
+    function paintBibNumber(num) {
+      num = cleanBib(num) || '517';
+      if (num === paintedBib) return;
+      paintedBib = num;
+      const tex = bibMat.map, c = tex.image, ctx = c.getContext('2d');
+      ctx.fillStyle = '#fde047';
+      ctx.fillRect(16, 121, 480, 124);
+      ctx.fillStyle = '#1d4ed8';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'alphabetic';
+      let size = 128;
+      do { ctx.font = '900 ' + size + 'px Inter, sans-serif'; size -= 4; } while (ctx.measureText(num).width > 440 && size > 48);
+      ctx.fillText(num, 256, 232);
+      tex.needsUpdate = true;
+    }
+    function bibLabel() { return '#' + (cleanBib(currentLook.bib) || '517') + ' '; }
+    function paintBibName(name) {
+      const tex = bibMat.map, c = tex.image, ctx = c.getContext('2d');
+      ctx.fillStyle = '#fde047';
+      ctx.fillRect(16, 246, 480, 44);
+      ctx.fillStyle = '#1e293b';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'alphabetic';
+      let size = 34;
+      do { ctx.font = '900 ' + size + 'px "Noto Sans TC", Inter, sans-serif'; size -= 2; } while (ctx.measureText(name).width > 440 && size > 14);
+      ctx.fillText(name, 256, 280);
+      tex.needsUpdate = true;
+    }
+
+    function lbCall(action, payload) {
+      return new Promise((resolve, reject) => {
+        const gs = window.google && google.script && google.script.run;
+        if (gs) {
+          const runner = google.script.run.withSuccessHandler(resolve).withFailureHandler((e) => reject(e && e.message ? e.message : String(e)));
+          if (action === 'submit') runner.submitScore(payload); else runner.getTop(payload);
+          return;
+        }
+        if (!LEADERBOARD_URL) { reject('試玩版不上傳成績'); return; }
+        fetch(LEADERBOARD_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify(Object.assign({ action }, payload))
+        }).then((r) => r.json()).then((d) => d && d.ok ? resolve(d) : reject((d && d.error) || '排行榜錯誤')).catch((e) => reject(String(e)));
+      });
+    }
+
+    function escapeHtml(s) {
+      return String(s).replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+    }
+    function renderLeaderboard(elId, data) {
+      const el = $(elId), meta = $(elId + '-meta');
+      const medals = ['🥇', '🥈', '🥉'];
+      if (!data.top || !data.top.length) { el.innerHTML = '<div class="p-3 text-center text-slate-400">還沒有成績，你是第一位！</div>'; return; }
+      let html = '<div class="grid grid-cols-[2rem_1fr_4.2rem_3.4rem_3.8rem] gap-x-1 px-2 py-1.5 bg-slate-900/70 text-[10px] text-slate-400 font-bold">'
+        + '<span>名次</span><span>姓名</span><span class="text-right">分數</span><span class="text-right">距離</span><span class="text-right">完賽</span></div>';
+      data.top.forEach((it) => {
+        const mine = it.name === playerName;
+        html += '<div class="grid grid-cols-[2rem_1fr_4.2rem_3.4rem_3.8rem] gap-x-1 px-2 py-1.5 border-t border-slate-700/50 '
+          + (mine ? 'bg-emerald-500/20 text-emerald-200 font-bold' : 'text-slate-200') + '">'
+          + '<span>' + (medals[it.rank - 1] || it.rank) + '</span>'
+          + '<span class="truncate">' + escapeHtml(it.name) + '</span>'
+          + '<span class="text-right font-mono">' + Number(it.score).toLocaleString() + '</span>'
+          + '<span class="text-right font-mono">' + Number(it.dist).toFixed(1) + 'K</span>'
+          + '<span class="text-right font-mono">' + (it.finish || '—') + '</span></div>';
+      });
+      el.innerHTML = html;
+      meta.textContent = data.myRank ? '你是第 ' + data.myRank + ' 名 / 共 ' + data.total + ' 人' : '共 ' + data.total + ' 人';
+    }
+    function submitToLeaderboard(elId, extra) {
+      const el = $(elId), meta = $(elId + '-meta');
+      meta.textContent = '';
+      el.innerHTML = '<div class="p-3 text-center text-slate-400">⏳ 上傳成績中…</div>';
+      lbCall('submit', {
+        name: playerName, score: Math.floor(score), dist: Math.round(distKm * 100) / 100,
+        time: Math.floor(extra.time || 0), finished: !!extra.finished
+      }).then((d) => renderLeaderboard(elId, d))
+        .catch((err) => { el.innerHTML = '<div class="p-3 text-center text-rose-300">排行榜暫時無法連線（' + escapeHtml(err) + '）<br>成績已存在這台裝置的個人紀錄。</div>'; });
+    }
+
+    // ===== Runner customization (per player, saved on this device) =====
+    const LOOK_KEY = 'marathon_517_looks';
+    const LOOK_DEFAULT = { gender: 'm', skin: '#f7cba8', hair: 'short', hairColor: '#1e293b', hat: 'white', glasses: 'white', outfit: 'taiwan', shorts: '#1e2f63', shoes: '#22c55e', bib: '517' };
+    const LOOK_OPTIONS = [
+      { key: 'gender', label: '性別', type: 'chip', items: [['m', '男'], ['f', '女']] },
+      { key: 'skin', label: '膚色', type: 'color', items: ['#f7cba8', '#e0ac7e', '#b87a4b', '#8a5a3b'] },
+      { key: 'hair', label: '髮型', type: 'chip', items: [['short', '短髮'], ['spiky', '刺蝟頭'], ['ponytail', '馬尾'], ['bun', '丸子頭'], ['twin', '雙馬尾']] },
+      { key: 'hairColor', label: '髮色', type: 'color', items: ['#1e293b', '#6b3f1f', '#e5b84b', '#b91c1c', '#2563eb', '#f472b6', '#e5e7eb'] },
+      { key: 'hat', label: '帽子', type: 'chip', items: [['white', '白色跑帽'], ['black', '黑色跑帽'], ['band', '頭帶'], ['none', '不戴']] },
+      { key: 'glasses', label: '眼鏡', type: 'chip', items: [['white', '白框墨鏡'], ['black', '黑框墨鏡'], ['mirror', '炫彩鏡片'], ['none', '不戴']] },
+      { key: 'outfit', label: '上衣', type: 'chip', items: [['taiwan', '台灣漸層'], ['red', '紅色'], ['yellow', '螢光黃'], ['green', '綠色'], ['black', '黑色'], ['pink', '粉紅']] },
+      { key: 'shorts', label: '短褲', type: 'color', items: ['#1e2f63', '#111827', '#b91c1c', '#e5e7eb', '#6b7280', '#0f766e'] },
+      { key: 'shoes', label: '跑鞋', type: 'color', items: ['#22c55e', '#f97316', '#ec4899', '#3b82f6', '#f1f5f9', '#1f2937', '#facc15'] }
+    ];
+
+    // Extra head / hair parts
+    const eyeMat = regMat(new THREE.MeshStandardMaterial({ color: '#1f2937', roughness: 0.3 }));
+    const cheekMat = regMat(new THREE.MeshStandardMaterial({ color: '#fda4af', roughness: 0.8 }));
+    const bandMat = regMat(new THREE.MeshStandardMaterial({ color: '#ef4444', roughness: 0.6 }));
+    const hairTieMat = regMat(new THREE.MeshStandardMaterial({ color: '#ec4899', roughness: 0.5 }));
+    const eyes = [], lashes = [], cheeks = [];
+    [-1, 1].forEach((sd) => {
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.04, 10, 10), eyeMat);
+      eye.scale.set(0.8, 1.15, 0.5);
+      eye.position.set(sd * 0.12, 0.02, 0.3);
+      headGroup.add(eye); eyes.push(eye);
+      const lash = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.015, 0.02), eyeMat);
+      lash.position.set(sd * 0.125, 0.075, 0.305);
+      lash.rotation.z = sd * -0.25;
+      headGroup.add(lash); lashes.push(lash);
+      const cheek = new THREE.Mesh(new THREE.SphereGeometry(0.045, 10, 10), cheekMat);
+      cheek.scale.set(1, 0.6, 0.3);
+      cheek.position.set(sd * 0.2, -0.07, 0.265);
+      headGroup.add(cheek); cheeks.push(cheek);
+    });
+    const spikes = new THREE.Group();
+    for (let i = 0; i < 9; i++) {
+      const a = (i / 9) * Math.PI * 1.6 - Math.PI * 0.3;
+      const sp = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.24, 6), hairMat);
+      sp.position.set(Math.sin(a) * 0.18, 0.3, Math.cos(a) * 0.1 - 0.06);
+      sp.rotation.set(-0.35 + Math.cos(a) * 0.2, 0, -Math.sin(a) * 0.6);
+      spikes.add(sp);
+    }
+    headGroup.add(spikes);
+    function hairTail(len, r0) {
+      const g = new THREE.Group();
+      const tie = new THREE.Mesh(new THREE.TorusGeometry(r0 * 0.9, 0.018, 6, 12), hairTieMat);
+      tie.rotation.x = Math.PI / 2;
+      g.add(tie);
+      for (let i = 0; i < len; i++) {
+        const seg = new THREE.Mesh(new THREE.SphereGeometry(r0 * (1 - i * 0.13), 10, 8), hairMat);
+        seg.scale.set(1, 1.35, 1);
+        seg.position.y = -0.06 - i * 0.1;
+        g.add(seg);
+      }
+      return g;
+    }
+    const ponytail = hairTail(5, 0.085);
+    ponytail.position.set(0, 0.12, -0.31);
+    headGroup.add(ponytail);
+    const bun = new THREE.Group();
+    const bunBall = new THREE.Mesh(new THREE.SphereGeometry(0.13, 14, 12), hairMat);
+    bun.add(bunBall);
+    const bunTie = new THREE.Mesh(new THREE.TorusGeometry(0.1, 0.018, 6, 14), hairTieMat);
+    bunTie.position.z = 0.06;
+    bun.add(bunTie);
+    bun.position.set(0, 0.22, -0.32);
+    headGroup.add(bun);
+    const twins = [-1, 1].map((sd) => {
+      const t = hairTail(4, 0.07);
+      t.position.set(sd * 0.3, 0.06, -0.14);
+      headGroup.add(t);
+      return t;
+    });
+    const headband = new THREE.Mesh(new THREE.TorusGeometry(0.335, 0.045, 8, 28), bandMat);
+    headband.rotation.x = Math.PI / 2;
+    headband.position.y = 0.12;
+    headGroup.add(headband);
+    const smileMat = smile.material;
+
+    // Outfit textures
+    const OUTFITS = {
+      red:    { base: '#dc2626', band: '#fca5a5', text: '#ffffff' },
+      yellow: { base: '#e2f84a', band: '#bef264', text: '#1e293b' },
+      green:  { base: '#16a34a', band: '#86efac', text: '#ffffff' },
+      black:  { base: '#111827', band: '#f97316', text: '#f8fafc' },
+      pink:   { base: '#f472b6', band: '#fbcfe8', text: '#831843' }
+    };
+    const outfitCache = {};
+    function outfitTexture(style) {
+      if (outfitCache[style]) return outfitCache[style];
+      if (style === 'taiwan' || !OUTFITS[style]) return (outfitCache.taiwan = outfitCache.taiwan || singletMat.map);
+      const o = OUTFITS[style];
+      const c = document.createElement('canvas');
+      c.width = 512; c.height = 512;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = o.base;
+      ctx.fillRect(0, 0, 512, 512);
+      ctx.fillStyle = o.band;
+      ctx.beginPath();
+      ctx.moveTo(0, 300); ctx.lineTo(512, 200); ctx.lineTo(512, 250); ctx.lineTo(0, 350);
+      ctx.fill();
+      ctx.fillStyle = o.text;
+      ctx.font = '900 18px Inter, sans-serif';
+      ctx.fillText('RUNNER', 66, 118);
+      ctx.fillText('FROM', 66, 138);
+      ctx.fillText('TAIWAN', 66, 158);
+      const tex = new THREE.CanvasTexture(c);
+      tex.encoding = THREE.sRGBEncoding;
+      outfitCache[style] = tex;
+      return tex;
+    }
+    outfitTexture('taiwan');
+
+    let currentLook = Object.assign({}, LOOK_DEFAULT);
+    function applyLook(cfg) {
+      cfg = Object.assign({}, LOOK_DEFAULT, cfg || {});
+      currentLook = cfg;
+      paintBibNumber(cfg.bib);
+      const female = cfg.gender === 'f';
+      skinMat.color.set(cfg.skin);
+      hairMat.color.set(cfg.hairColor);
+      shortsMat.color.set(cfg.shorts);
+      shoeGreenMat.color.set(cfg.shoes);
+      singletMat.map = outfitTexture(cfg.outfit);
+      singletMat.needsUpdate = true;
+      // Hat
+      capGroup.visible = cfg.hat === 'white' || cfg.hat === 'black';
+      capMat.color.set(cfg.hat === 'black' ? '#111827' : '#ffffff');
+      headband.visible = cfg.hat === 'band';
+      // Glasses
+      glassesGroup.visible = cfg.glasses !== 'none';
+      frameMat.color.set(cfg.glasses === 'black' ? '#111827' : cfg.glasses === 'mirror' ? '#e2e8f0' : '#f8fafc');
+      lensMat.color.set(cfg.glasses === 'mirror' ? '#7c3aed' : '#1e293b');
+      lensMat.emissive.set(cfg.glasses === 'mirror' ? '#2563eb' : '#000000');
+      lensMat.emissiveIntensity = cfg.glasses === 'mirror' ? 0.5 : 0;
+      // Hair
+      const hatOn = capGroup.visible;
+      spikes.visible = cfg.hair === 'spiky' && !hatOn;
+      ponytail.visible = cfg.hair === 'ponytail';
+      bun.visible = cfg.hair === 'bun';
+      twins.forEach((t) => { t.visible = cfg.hair === 'twin'; });
+      // Gender details
+      torsoMesh.scale.set(female ? 0.92 : 1.0, 1.0, female ? 0.8 : 0.84);
+      pelvis.scale.set(female ? 0.94 : 1, 1, female ? 0.94 : 1);
+      rightArm.shoulder.position.x = -(female ? 0.34 : 0.37);
+      leftArm.shoulder.position.x = female ? 0.34 : 0.37;
+      lashes.forEach((l) => { l.visible = female && cfg.glasses === 'none'; });
+      cheeks.forEach((c) => { c.visible = female; });
+      smileMat.color.set(female ? '#be185d' : '#6b3e26');
+    }
+
+    function updateHairSway(cycle, airborne) {
+      const base = airborne ? 0.9 : 0.45;
+      ponytail.rotation.x = base + Math.sin(cycle * 2) * 0.22;
+      ponytail.rotation.z = Math.sin(cycle) * 0.15;
+      twins.forEach((t, i) => {
+        t.rotation.x = base * 0.7 + Math.sin(cycle * 2 + i) * 0.18;
+        t.rotation.z = (i === 0 ? -1 : 1) * (0.25 + Math.sin(cycle * 2) * 0.1);
+      });
+    }
+
+    function loadLooks() { try { return JSON.parse(localStorage.getItem(LOOK_KEY) || '{}') || {}; } catch { return {}; } }
+    function lookKey(name) { return String(name || '').trim().toLowerCase(); }
+    function getLook(name) { const all = loadLooks(); return all[lookKey(name)] || null; }
+    function saveLook(name, cfg) {
+      const all = loadLooks();
+      all[lookKey(name)] = cfg;
+      try { localStorage.setItem(LOOK_KEY, JSON.stringify(all)); } catch {}
+    }
+
+    // Start-screen look row
+    const lookRow = $('look-row'), lookText = $('look-text'), btnDress = $('btn-dress');
+    function updateLookRow() {
+      const name = nameInput.value.trim();
+      if (!name) { lookRow.classList.add('hidden'); applyLook(LOOK_DEFAULT); return; }
+      const saved = getLook(name);
+      lookRow.classList.remove('hidden');
+      lookText.textContent = saved ? '✅ 已套用「' + name.slice(0, 12) + '」上次的造型' : '🆕 新選手：開跑前先挑選造型';
+      btnDress.textContent = saved ? '👕 變更服裝' : '👕 挑選造型';
+      applyLook(saved || LOOK_DEFAULT);
+    }
+    let lookRowTimer = null;
+    nameInput.addEventListener('input', () => { clearTimeout(lookRowTimer); lookRowTimer = setTimeout(updateLookRow, 250); });
+
+    // Customizer panel
+    const customOverlay = $('custom-overlay');
+    const customOptions = $('custom-options');
+    const btnCustomSave = $('btn-custom-save');
+    let customizing = false, customMode = 'edit', draftLook = null;
+
+    function renderCustomOptions() {
+      let html = '<div><div class="text-xs font-bold text-slate-400 mb-1">背號（1～5 位數字）</div>'
+        + '<div class="flex items-center gap-2"><span class="text-lg font-black text-sky-300">#</span>'
+        + '<input id="bib-input" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="5" value="' + (cleanBib(draftLook.bib) || '') + '" placeholder="517" '
+        + 'class="w-28 rounded-lg bg-yellow-300 text-blue-700 font-black text-xl text-center font-mono px-2 py-1 border-2 border-slate-600 focus:border-emerald-400 focus:outline-none" />'
+        + '<button data-bib-rand="1" class="px-2.5 py-1.5 rounded-lg text-xs font-bold border bg-slate-800 text-slate-200 border-slate-600">🎲 隨機號碼</button></div></div>';
+      LOOK_OPTIONS.forEach((opt) => {
+        html += '<div><div class="text-xs font-bold text-slate-400 mb-1">' + opt.label + '</div><div class="flex flex-wrap gap-1.5">';
+        opt.items.forEach((it) => {
+          const val = opt.type === 'color' ? it : it[0];
+          const on = draftLook[opt.key] === val;
+          if (opt.type === 'color') {
+            html += '<button data-k="' + opt.key + '" data-v="' + val + '" title="' + val + '" class="w-8 h-8 rounded-full border-2 '
+              + (on ? 'border-emerald-400 ring-2 ring-emerald-400/60' : 'border-slate-600') + '" style="background:' + val + '"></button>';
+          } else {
+            html += '<button data-k="' + opt.key + '" data-v="' + val + '" class="px-3 py-1.5 rounded-lg text-xs font-bold border '
+              + (on ? 'bg-emerald-500 text-slate-950 border-emerald-300' : 'bg-slate-800 text-slate-200 border-slate-600') + '">' + it[1] + '</button>';
+          }
+        });
+        html += '</div></div>';
+      });
+      customOptions.innerHTML = html;
+    }
+    customOptions.addEventListener('input', (e) => {
+      if (e.target.id !== 'bib-input') return;
+      const v = cleanBib(e.target.value);
+      if (e.target.value !== v) e.target.value = v;
+      draftLook.bib = v || '517';
+      paintBibNumber(draftLook.bib);
+    });
+    customOptions.addEventListener('click', (e) => {
+      if (e.target.closest('button[data-bib-rand]')) {
+        draftLook.bib = String(1 + Math.floor(Math.random() * 9999));
+        $('bib-input').value = draftLook.bib;
+        paintBibNumber(draftLook.bib);
+        return;
+      }
+      const b = e.target.closest('button[data-k]');
+      if (!b) return;
+      const k = b.dataset.k, v = b.dataset.v;
+      draftLook[k] = v;
+      if (k === 'gender') {
+        if (v === 'f' && (draftLook.hair === 'short' || draftLook.hair === 'spiky')) draftLook.hair = 'ponytail';
+        if (v === 'm' && (draftLook.hair === 'ponytail' || draftLook.hair === 'twin')) draftLook.hair = 'short';
+      }
+      applyLook(draftLook);
+      renderCustomOptions();
+    });
+    $('btn-random').addEventListener('click', () => {
+      LOOK_OPTIONS.forEach((opt) => {
+        const it = opt.items[Math.floor(Math.random() * opt.items.length)];
+        draftLook[opt.key] = opt.type === 'color' ? it : it[0];
+      });
+      draftLook.bib = String(1 + Math.floor(Math.random() * 9999));
+      applyLook(draftLook);
+      renderCustomOptions();
+    });
+
+    function setCamPreset(p) {
+      camState.thetaGoal = p.theta; camState.phiGoal = p.phi; camState.radiusGoal = p.radius;
+      camState.targetGoal.copy(p.target);
+    }
+    function openCustomizer(mode) {
+      if (!readPlayerName()) return;
+      customMode = mode;
+      draftLook = Object.assign({}, LOOK_DEFAULT, getLook(playerName) || {});
+      applyLook(draftLook);
+      renderCustomOptions();
+      $('custom-name').textContent = playerName + (mode === 'first' ? ' · 第一次參賽，挑一套造型吧！' : ' · 造型會記在這台裝置上');
+      btnCustomSave.textContent = mode === 'first' ? '✅ 儲存並開跑' : '✅ 儲存';
+      [startOverlay, gameoverOverlay, finishOverlay].forEach((el) => el.classList.add('hidden'));
+      customOverlay.classList.remove('hidden');
+      customizing = true;
+      const wide = container.clientWidth >= 640;
+      setCamPreset(wide
+        ? { theta: 0.35, phi: 1.42, radius: 5.4, target: new THREE.Vector3(0, 1.25, 0) }
+        : { theta: 0.35, phi: 1.47, radius: 9.4, target: new THREE.Vector3(0, -0.9, 0) });
+      $('hud').classList.add('hidden');
+    }
+    function closeCustomizer() {
+      customOverlay.classList.add('hidden');
+      customizing = false;
+      $('hud').classList.remove('hidden');
+      setCamPreset(presets.angle);
+      camBtns.forEach((b) => { b.className = 'cam-btn px-2.5 py-1.5 rounded-md ' + (b.dataset.cam === 'angle' ? 'bg-sky-500 text-white' : 'text-slate-300 hover:text-white') + ' font-medium transition'; });
+    }
+    btnCustomSave.addEventListener('click', () => {
+      saveLook(playerName, draftLook);
+      applyLook(draftLook);
+      closeCustomizer();
+      if (customMode === 'first') startRun();
+      else { startOverlay.classList.remove('hidden'); updateLookRow(); }
+    });
+    $('btn-custom-cancel').addEventListener('click', () => {
+      applyLook(getLook(playerName) || LOOK_DEFAULT);
+      closeCustomizer();
+      startOverlay.classList.remove('hidden');
+      updateLookRow();
+    });
+    btnDress.addEventListener('click', () => openCustomizer('edit'));
+    function dressFromEnd() {
+      Music.stop();
+      resetGame();
+      phase = 'ready';
+      setPlayUI();
+      openCustomizer('edit');
+    }
+    $('btn-over-dress').addEventListener('click', dressFromEnd);
+    $('btn-finish-dress').addEventListener('click', dressFromEnd);
+    customOverlay.addEventListener('pointerdown', (e) => e.stopPropagation());
+
+    function onStartClick() {
+      if (!readPlayerName()) return;
+      if (!getLook(playerName)) { openCustomizer('first'); return; }
+      startRun();
+    }
+    updateLookRow();
+
+    // ===== 15. Controls =====
+    function bindAction(btn, fn) {
+      btn.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); fn(); });
+    }
+    bindAction(btnJump, triggerJump);
+    bindAction(btnSlide, triggerSlide);
+    [startOverlay, gameoverOverlay, finishOverlay].forEach((el) => el.addEventListener('pointerdown', (e) => e.stopPropagation()));
+    btnStart.addEventListener('click', onStartClick);
+    btnRestart.addEventListener('click', startRun);
+    btnFinishRestart.addEventListener('click', startRun);
+    btnUltra.addEventListener('click', continueUltra);
+
+    window.addEventListener('keydown', (e) => {
+      if (e.target && e.target.tagName === 'INPUT' && e.target.type === 'text') {
+        if (e.key === 'Enter') { e.preventDefault(); e.target.blur(); if (!customizing) onStartClick(); }
+        return;
+      }
+      if (customizing) return;
+      const k = e.code;
+      if (k === 'Space' || k === 'ArrowUp' || k === 'KeyW') {
+        e.preventDefault();
+        if (phase === 'ready') onStartClick();
+        else if (phase === 'over') startRun();
+        else triggerJump();
+      } else if (k === 'ArrowDown' || k === 'KeyS') {
+        e.preventDefault();
+        triggerSlide();
+      } else if (k === 'Enter' && (phase === 'ready' || phase === 'over')) {
+        if (phase === 'ready') onStartClick(); else startRun();
+      }
+    });
+
+    speedSlider.addEventListener('input', (e) => {
+      animSpeed = parseFloat(e.target.value);
+      speedVal.textContent = animSpeed.toFixed(1) + 'x';
+    });
+
+    btnPlay.addEventListener('click', () => {
+      if (phase === 'running') { phase = 'paused'; Music.stop(); }
+      else if (phase === 'paused') { phase = 'running'; if (isMusicOn) Music.start(Music.songIdx); }
+      setPlayUI();
+    });
+    btnMusic.addEventListener('click', () => { ensureAudio(); setMusicOn(!isMusicOn); });
+    btnSfx.addEventListener('click', () => setSfxOn(!isSfxOn));
+
+    btnWire.addEventListener('click', () => {
+      isWireframe = !isWireframe;
+      allMaterials.forEach((m) => { m.wireframe = isWireframe; });
+      btnWire.className = isWireframe
+        ? 'hidden sm:inline-block px-3 py-1.5 rounded-lg bg-sky-500 text-white text-xs font-medium transition'
+        : 'hidden sm:inline-block px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-medium transition';
+    });
+
+    // ===== 16. Main loop =====
+    let clockTime = 0;
+    let lastNow = performance.now();
+    let hudTimer = 0;
+
+    function moveScenery(ds) {
+      if (!kzCity) roadTex.offset.y += ds / 4.0;
+      roadLeaves.forEach((leaf) => {
+        leaf.position.z -= ds;
+        if (leaf.position.z < -18) { leaf.position.z = 8 + Math.random() * 4; leaf.position.x = (Math.random() - 0.5) * 6.4; }
+      });
+      bgTrees.forEach((tree) => {
+        tree.position.z -= ds * 0.85;
+        if (tree.position.z < -22) tree.position.z = 11 + Math.random() * 4;
+      });
+      buildings.forEach((b) => {
+        b.position.z -= ds * 0.85;
+        if (b.position.z < -22) b.position.z = 11 + Math.random() * 4;
+      });
+      lamps.forEach((l) => {
+        l.position.z -= ds;
+        if (l.position.z < -16) l.position.z += 29;
+      });
+      pampasClusters.forEach((p) => {
+        p.group.position.z -= ds;
+        if (p.group.position.z < -16) p.group.position.z = 10 + Math.random() * 4;
+      });
+      const posArr = bokehGeo.attributes.position.array;
+      for (let i = 0; i < bokehCount; i++) {
+        posArr[i * 3 + 2] -= ds * 0.5;
+        if (posArr[i * 3 + 2] < -14) posArr[i * 3 + 2] = 9 + Math.random() * 3;
+      }
+      bokehGeo.attributes.position.needsUpdate = true;
+    }
+
+    function onStageChange(newStage) {
+      stageIdx = newStage;
+      currentLevel = newStage + 1;
+      const th = STAGES[Math.min(newStage, STAGES.length - 1)];
+      levelValEl.textContent = 'Lv.' + currentLevel;
+      stageValEl.textContent = th.name;
+      announce(th.icon + ' ' + th.name, (th.sub ? th.sub + ' · ' : '') + 'Lv.' + currentLevel, 2200);
+      playSfx('levelup');
+      Music.queue(th.song !== undefined ? th.song : Math.min(newStage, SONGS.length - 1));
+    }
+
+    function updateEvents() {
+      const lead = leadKm();
+      // Stage / level
+      const st = (!ultraMode) ? kzStageAt(distKm) : 8 + Math.floor((distKm - MARATHON) / 6);
+      if (st !== stageIdx) onStageChange(st);
+
+      // Km signs + pace toast
+      while (kmSignSpawned + 1 <= distKm + lead && (ultraMode || kmSignSpawned + 1 < MARATHON)) {
+        kmSignSpawned += 1;
+        spawnKmSign(kmSignSpawned);
+      }
+      const kmInt = Math.floor(distKm);
+      if (kmInt > lastKmInt) {
+        const pace = (simTime - lastKmSim) / (kmInt - lastKmInt);
+        lastKmSim = simTime; lastKmInt = kmInt;
+        showBonusPopup('📍 ' + kmInt + 'K · 配速 ' + fmtPace(pace), 'bg-blue-600/90 text-white');
+        playSfx('km');
+      }
+
+      const nearFinish = !ultraMode && distKm > MARATHON - 1.0;
+
+      // Hills: real Kanazawa elevation during the marathon, random ones in ultra mode
+      const realHill = !ultraMode ? KZ_HILLS[hillIdx] : null;
+      if (hillState === 'none' && (realHill ? distKm >= realHill.s - 0.4 : (ultraMode && distKm >= nextHillKm - 0.4))) {
+        if (realHill) { hillType = realHill.t; hillGrade = realHill.g; nextHillKm = realHill.s; hillPlannedEnd = realHill.e; }
+        else { hillType = Math.random() < 0.55 ? 'up' : 'down'; hillGrade = 1.0; hillPlannedEnd = 0; }
+        hillState = 'warn';
+        spawnHillSign(hillType === 'up');
+        announce(hillType === 'up' ? '⛰️ 前方上坡' : '🎢 前方下坡', (realHill ? 'GPS 實測坡度約 ' + hillGrade.toFixed(1) + '% · ' : '') + (hillType === 'up' ? '穩住配速' : '小心障礙'), 1500);
+        playSfx('warn');
+      } else if (hillState === 'warn' && distKm >= nextHillKm) {
+        hillState = hillType;
+        hillEndKm = hillPlannedEnd || (nextHillKm + 0.6 + Math.random() * 0.7);
+        const k = Math.min(0.25, 0.22 * hillGrade);
+        slopeTarget = hillType === 'up' ? 1 - k : 1 + k;
+        updateSlopeUI();
+      } else if ((hillState === 'up' || hillState === 'down') && distKm >= hillEndKm) {
+        hillState = 'none';
+        slopeTarget = 1;
+        if (!ultraMode) hillIdx += 1;
+        nextHillKm = hillEndKm + 1.6 + Math.random() * 2.4;
+        updateSlopeUI();
+      }
+
+      // Water stations every 10K
+      const stKm = nextStationIdx * 10;
+      if (nextStationIdx <= 4 || ultraMode) {
+        if (!stationAnnounced && distKm >= stKm - 0.35) {
+          stationAnnounced = true;
+          announce('🥤 前方補給站', KZ_STATION_NAMES[nextStationIdx - 1] || '補給品大放送！', 1500);
+          nextTentKm = stKm - lead;
+          stationActiveUntil = stKm + 0.5;
+        }
+        if (stationAnnounced && distKm >= nextTentKm && nextTentKm < stationActiveUntil - lead) {
+          spawnStationTent(nextTentKm === stKm - lead);
+          nextTentKm += 0.14;
+        }
+        if (stationAnnounced && distKm > stationActiveUntil) {
+          nextStationIdx += 1;
+          stationAnnounced = false;
+        }
+      }
+
+      // Real turns ahead (heading change over the next ~200 m of the GPS track)
+      if (kzCity && distKm >= nextTurnKm) {
+        const turn = kzCity.turnAhead(distKm, ultraMode, 16);
+        if (Math.abs(turn) > 1.0) {
+          const label = Math.abs(turn) > 2.4 ? '↩️ 前方折返' : (turn > 0 ? '⬅️ 前方左轉' : '➡️ 前方右轉');
+          showBonusPopup(label, 'bg-slate-800/90 text-white');
+          nextTurnKm = distKm + 0.35;
+        }
+      }
+
+      // Kanazawa landmarks (spawned ahead so they pass the runner at their real km)
+      while (!ultraMode && lmIdx < KZ_LANDMARKS.length && distKm >= KZ_LANDMARKS[lmIdx].km - lead) {
+        spawnLandmark(KZ_LANDMARKS[lmIdx]);
+        lmIdx += 1;
+      }
+      while (!ultraMode && taikoIdx < KZ_TAIKO.length && distKm >= KZ_TAIKO[taikoIdx].km - lead) {
+        spawnTaikoTroupe(KZ_TAIKO[taikoIdx]);
+        taikoIdx += 1;
+      }
+
+      // Cheer squads
+      if (distKm >= nextCheerKm && !nearFinish) {
+        spawnCheerSquad();
+        nextCheerKm = distKm + 1.8 + Math.random() * 2.2;
+      }
+
+      // Finish arch
+      if (!ultraMode && !finishSpawned && distKm >= MARATHON - lead) {
+        finishSpawned = true;
+        spawnFinishArch();
+        announce('🏁 終點就在前方！', '衝啊！', 1500);
+      }
+    }
+
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const dt = Math.min(0.05, (now - lastNow) / 1000);
+      lastNow = now;
+
+      // Camera damping (auto-rotate while choosing an outfit)
+      if (customizing) camState.thetaGoal += dt * 0.45;
+      camState.theta += (camState.thetaGoal - camState.theta) * 0.1;
+      camState.phi += (camState.phiGoal - camState.phi) * 0.1;
+      camState.radius += (camState.radiusGoal - camState.radius) * 0.1;
+      camState.target.lerp(camState.targetGoal, 0.1);
+      updateCameraImmediate();
+
+      const active = phase === 'running';
+      const difficultyBoost = 1 + Math.min(1.0, (currentLevel - 1) * 0.08);
+
+      if (active) {
+        // Slope easing
+        slopeFactor += (slopeTarget - slopeFactor) * Math.min(1, dt * 1.5);
+        const tiltGoal = hillState === 'up' ? -0.085 : hillState === 'down' ? 0.085 : 0;
+        slopeTilt += (tiltGoal - slopeTilt) * Math.min(1, dt * 1.2);
+        world.rotation.x = slopeTilt;
+        Music.tempoMul = (1 + (currentLevel - 1) * 0.025) * (0.88 + (slopeFactor - 0.8) * 0.6);
+
+        const effectiveSpeed = animSpeed * difficultyBoost * slopeFactor;
+        const runWorldSpeed = 4.6 * effectiveSpeed;
+        const ds = dt * runWorldSpeed;
+
+        clockTime += dt * effectiveSpeed;
+        gameTime += dt;
+        const prevDist = distKm, prevSim = simTime;
+        distKm += ds * KZ_UNIT_KM;   // the road under your feet and the distance now match exactly
+        simTime = gameTime * SIM_SCALE;
+        score += dt * 15 * effectiveSpeed * comboMult;
+
+        // Finish line
+        if (!ultraMode && prevDist < MARATHON && distKm >= MARATHON) {
+          const frac = (MARATHON - prevDist) / (distKm - prevDist);
+          const finishSim = prevSim + (simTime - prevSim) * frac;
+          distKm = MARATHON; simTime = finishSim;
+          triggerFinish(finishSim);
+        }
+
+        // Jump / slide physics
+        if (!isGrounded) {
+          jumpY += jumpVel * dt;
+          jumpVel += GRAVITY * dt;
+          if (jumpY <= 0) {
+            jumpY = 0; jumpVel = 0; isGrounded = true; jumpCount = 0;
+            if (slideQueued) { slideQueued = false; startSlide(); }
+          }
+        }
+        if (isSliding) {
+          slideTimer -= dt;
+          if (slideTimer <= 0) isSliding = false;
+        }
+        if (invulnTimer > 0) {
+          invulnTimer -= dt;
+          runner.visible = invulnTimer <= 0 || Math.floor(invulnTimer * 14) % 2 === 0;
+        }
+
+        updateEvents();
+
+        // Obstacle spawning
+        const inStation = stationAnnounced && distKm >= nextStationIdx * 10 - 0.1;
+        const stopSpawning = !ultraMode && distKm > MARATHON - leadKm() - 0.12;
+        spawnTimer -= dt * effectiveSpeed;
+        if (spawnTimer <= 0 && !stopSpawning) {
+          const r = Math.random();
+          const overheadP = distKm < 1.2 ? 0 : (currentLevel >= 2 ? 0.28 : 0.18);
+          if (r < overheadP) {
+            createObstacle(Math.random() < 0.5 ? 'arch' : 'banner');
+            if (!firstOverheadShown) { firstOverheadShown = true; announce('⬇️ 按「滑行」鑽過去！', '拱門和布條要用滑行通過', 1800); }
+          } else {
+            const r2 = Math.random();
+            if (currentLevel >= 5 && r2 < 0.25) createObstacle('tall_hurdle');
+            else if (currentLevel >= 3 && r2 < 0.5) createObstacle('double_cone');
+            else createObstacle(r2 < 0.78 ? 'cone' : 'hurdle');
+          }
+          const minGap = Math.max(0.75, 1.38 - (currentLevel - 1) * 0.05);
+          const randGap = Math.max(0.35, 0.90 - (currentLevel - 1) * 0.035);
+          spawnTimer = (minGap + Math.random() * randGap) * (inStation ? 2.4 : 1);
+        }
+
+        // Obstacles: move & collide
+        for (let i = obstacles.length - 1; i >= 0; i--) {
+          const ob = obstacles[i];
+          ob.group.position.z -= ds;
+          const z = ob.group.position.z;
+          if (!ob.hit && !ob.passed && Math.abs(z) < ob.hitRadiusZ + 0.18 && invulnTimer <= 0) {
+            const collide = ob.overhead ? !isSliding : (jumpY < ob.hitHeight - 0.12);
+            if (collide) {
+              if (hasShield) {
+                hasShield = false;
+                ob.hit = true;
+                ob.group.visible = false;
+                invulnTimer = 1.0;
+                comboStreak = 0; comboMult = 1; updateComboUI();
+                shieldBadge.classList.add('hidden');
+                bubble.userData.burst = 0.4;
+                showBonusPopup('🛡️ 護盾擋下了！連擊歸零', 'bg-sky-400/90 text-slate-950');
+                playSfx('shieldbreak');
+              } else {
+                triggerGameOver();
+                break;
+              }
+            }
+          }
+          if (!ob.passed && !ob.hit && z < -0.5) {
+            ob.passed = true;
+            dodgedCount += 1;
+            comboStreak += 1;
+            maxCombo = Math.max(maxCombo, comboStreak);
+            const newMult = Math.min(3, 1 + 0.5 * Math.floor(comboStreak / 5));
+            addPoints(50);
+            if (newMult > comboMult) {
+              comboMult = newMult;
+              showBonusPopup('🔥 ×' + comboMult.toFixed(1) + ' COMBO!', 'bg-orange-500/90 text-slate-950');
+              playSfx('combo');
+            } else playSfx('dodge');
+            updateComboUI();
+          }
+          if (z < -16) { world.remove(ob.group); obstacles.splice(i, 1); }
+        }
+        if (phase !== 'running' && phase !== 'finished') { renderer.render(scene, camera); return; }
+
+        // Supplies & shield spawning
+        supplyTimer -= dt * effectiveSpeed;
+        if (supplyTimer <= 0) {
+          const tooClose = obstacles.some((ob) => ob.group.position.z > SPAWN_Z - 2.3);
+          if (!tooClose) {
+            createSupply(inStation && Math.random() < 0.6);
+            supplyTimer = inStation ? 0.35 + Math.random() * 0.3 : 2.0 + Math.random() * 1.6;
+          } else supplyTimer = 0.3;
+        }
+        shieldTimer -= dt;
+        if (shieldTimer <= 0) {
+          const tooClose = obstacles.some((ob) => ob.group.position.z > SPAWN_Z - 2.3);
+          if (hasShield) shieldTimer = 8;
+          else if (tooClose) shieldTimer = 0.3;
+          else { createShieldItem(); shieldTimer = 30 + Math.random() * 10; }
+        }
+
+        for (let i = supplies.length - 1; i >= 0; i--) {
+          const sp = supplies[i];
+          sp.group.position.z -= ds;
+          sp.group.rotation.y += dt * 3.2;
+          sp.group.position.y = sp.baseY + Math.sin(clockTime * 4 + sp.phase) * 0.08;
+          const runnerCenterY = (isSliding ? 0.3 : 0.78) + jumpY;
+          if (Math.abs(sp.group.position.z) < 0.55 && Math.abs(runnerCenterY - sp.baseY) < 0.85) {
+            if (sp.kind === 'shield') {
+              hasShield = true;
+              shieldBadge.classList.remove('hidden');
+              showBonusPopup('🛡️ 取得護盾！', 'bg-sky-400/90 text-slate-950');
+              playSfx('shield');
+            } else {
+              const p = addPoints(sp.points);
+              supplyCount += 1;
+              showBonusPopup('+' + p + ' ' + sp.label + (comboMult > 1 ? ' ×' + comboMult.toFixed(1) : ''));
+              playSfx('supply');
+            }
+            world.remove(sp.group);
+            supplies.splice(i, 1);
+            continue;
+          }
+          if (sp.group.position.z < -16) { world.remove(sp.group); supplies.splice(i, 1); }
+        }
+
+        // Props
+        for (let i = props.length - 1; i >= 0; i--) {
+          const pr = props[i];
+          pr.group.position.z -= ds;
+          if (!pr.passed && pr.group.position.z < 0) { pr.passed = true; if (pr.onPass) pr.onPass(); }
+          if (pr.group.userData.fans) {
+            pr.group.userData.fans.forEach((f) => {
+              const w = Math.sin(clockTime * 12 + f.phase);
+              f.armL.rotation.z = 2.4 + w * 0.4;
+              f.armR.rotation.z = -2.4 - w * 0.4;
+              f.armL.position.y = 1.2; f.armR.position.y = 1.2;
+              f.fan.position.y = Math.max(0, w) * 0.12;
+            });
+          }
+          if (pr.group.userData.fish) {
+            const fd = pr.group.userData.fish;
+            if (!fd.shouted && pr.group.position.z < 12) { fd.shouted = true; shoutFishVendors(); }
+            fd.vendors.forEach((v) => {
+              const w = clockTime * 3 + v.phase;
+              v.armL.rotation.x = -2.4 + Math.sin(w * 2) * 0.45;   // wave the fish / crab overhead
+              v.armL.rotation.z = -0.35;
+              v.body.rotation.x = Math.max(0, Math.sin(w)) * 0.12;  // lean in while shouting
+              v.mouth.scale.y = 0.6 + Math.max(0, Math.sin(w * 4)) * 1.1;
+              const pop = 0.5 + 0.5 * Math.sin(w * 0.8);
+              v.bubble.visible = pop > 0.25;
+              v.bubble.scale.set(1.5 * (0.85 + pop * 0.2), 0.38 * (0.85 + pop * 0.2), 1);
+              v.bubble.position.y = 1.9 + pop * 0.15;
+            });
+          }
+          if (pr.group.userData.taiko) {
+            const tk = pr.group.userData.taiko;
+            const beat = clockTime * 4.2;
+            tk.players.forEach((p) => {
+              const w = beat + p.phase;
+              p.arms[0].rotation.x = -1.8 - 0.85 * Math.sin(w);
+              p.arms[1].rotation.x = -1.8 - 0.85 * Math.sin(w + Math.PI);
+              p.body.position.y = Math.abs(Math.sin(w)) * 0.03;
+              p.body.rotation.x = 0.08 + Math.sin(w * 0.5) * 0.05;
+            });
+            const hit = Math.max(0, Math.sin(beat * 0.5));
+            tk.big.scale.setScalar(2.3 * (1 + Math.pow(hit, 8) * 0.04));
+          }
+          if (pr.group.userData.geisha) {
+            pr.group.userData.geisha.forEach((d) => {
+              const w = clockTime * 2.4 + d.phase;
+              d.spin.rotation.y = w * 0.9;                       // twirl the wagasa
+              d.armL.rotation.z = 2.2 + Math.sin(w * 2.2) * 0.4;  // wave the fan
+              d.g.position.y = Math.max(0, Math.sin(w * 2)) * 0.04;
+            });
+          }
+          if (pr.group.position.z < -18) { world.remove(pr.group); props.splice(i, 1); }
+        }
+
+        moveScenery(ds);
+
+        // Theme easing
+        applyTheme(STAGES[Math.min(stageIdx, STAGES.length - 1)], Math.min(1, dt * 0.9));
+
+        // HUD (throttled)
+        hudTimer -= dt;
+        if (hudTimer <= 0) {
+          hudTimer = 0.08;
+          scoreValEl.textContent = Math.floor(score);
+          distValEl.textContent = distKm.toFixed(2);
+          timeValEl.textContent = fmtTime(simTime);
+          mmTimer -= 0.08;
+          if (mmTimer <= 0) { mmTimer = 0.24; drawMinimap(distKm); }
+        }
+      } else if (phase === 'ready') {
+        clockTime += dt * 0.55;
+      }
+
+      // ===== Runner pose =====
+      const cycle = clockTime * 6.5;
+      const stride = Math.sin(cycle);
+      const strideOpp = Math.sin(cycle + Math.PI);
+      const lean = hillState === 'up' ? 0.22 : hillState === 'down' ? -0.08 : 0;
+
+      if (isSliding) {
+        hipGroup.position.y = 0.46;
+        torsoGroup.rotation.x = -0.95;
+        torsoGroup.rotation.y = 0;
+        headGroup.rotation.y = 0;
+        rightArm.shoulder.rotation.x = -0.9; rightArm.shoulder.rotation.z = -0.6; rightArm.elbow.rotation.x = -0.3;
+        leftArm.shoulder.rotation.x = -0.9; leftArm.shoulder.rotation.z = 0.6; leftArm.elbow.rotation.x = -0.3;
+        rightLeg.hip.rotation.x = -1.35; rightLeg.knee.rotation.x = 0.15;
+        leftLeg.hip.rotation.x = -1.1; leftLeg.knee.rotation.x = 0.55;
+      } else if (!isGrounded) {
+        hipGroup.position.y = 0.92 + jumpY;
+        torsoGroup.rotation.x = 0.14;
+        torsoGroup.rotation.y = 0;
+        headGroup.rotation.y = 0;
+        rightArm.shoulder.rotation.x = -2.1; rightArm.shoulder.rotation.z = -0.35; rightArm.elbow.rotation.x = -0.5;
+        leftArm.shoulder.rotation.x = -2.1; leftArm.shoulder.rotation.z = 0.35; leftArm.elbow.rotation.x = -0.5;
+        rightLeg.hip.rotation.x = -0.65; rightLeg.knee.rotation.x = 1.05;
+        leftLeg.hip.rotation.x = -0.45; leftLeg.knee.rotation.x = 0.95;
+      } else {
+        hipGroup.position.y = 0.92 + Math.abs(Math.sin(cycle)) * 0.10;
+        torsoGroup.rotation.x = 0.08 + lean + Math.cos(cycle * 2) * 0.02;
+        torsoGroup.rotation.y = stride * 0.08;
+        headGroup.rotation.y = -stride * 0.06;
+        rightArm.shoulder.rotation.x = stride * 0.65 - 0.15; rightArm.shoulder.rotation.z = -0.22;
+        rightArm.elbow.rotation.x = -1.35 + stride * 0.15; rightArm.elbow.rotation.z = 0.25;
+        leftArm.shoulder.rotation.x = strideOpp * 0.65 - 0.15; leftArm.shoulder.rotation.z = 0.22;
+        leftArm.elbow.rotation.x = -1.35 + strideOpp * 0.15; leftArm.elbow.rotation.z = -0.25;
+        rightLeg.hip.rotation.x = strideOpp * 0.58 - 0.1;
+        rightLeg.knee.rotation.x = Math.max(0.08, Math.sin(cycle + 0.8) * 0.95 + 0.45);
+        leftLeg.hip.rotation.x = stride * 0.58 - 0.1;
+        leftLeg.knee.rotation.x = Math.max(0.08, Math.sin(cycle + Math.PI + 0.8) * 0.95 + 0.45);
+      }
+
+      updateHairSway(cycle, !isGrounded);
+      const shadowScale = Math.max(0.35, (1.0 - Math.abs(Math.sin(cycle)) * 0.12) * (1.0 - jumpY * 0.28));
+      shadowDisc.scale.set(shadowScale, shadowScale, 1);
+
+      // Shield bubble
+      if (hasShield || (bubble.userData.burst || 0) > 0) {
+        bubble.visible = true;
+        bubble.position.set(0, hipGroup.position.y + (isSliding ? 0.1 : 0.45), 0);
+        if (!hasShield) {
+          bubble.userData.burst -= dt;
+          const k = 1 - Math.max(0, bubble.userData.burst) / 0.4;
+          bubble.scale.setScalar(1 + k * 0.8);
+          bubbleMat.opacity = 0.35 * (1 - k);
+          if (bubble.userData.burst <= 0) { bubble.visible = false; bubble.scale.setScalar(1); bubbleMat.opacity = 0.16; }
+        } else {
+          bubble.scale.setScalar(1 + Math.sin(clockTime * 5) * 0.04);
+          bubbleMat.opacity = 0.15 + Math.sin(clockTime * 3) * 0.04;
+        }
+      }
+
+      pampasClusters.forEach((p) => {
+        p.group.rotation.z = p.baseRotZ + Math.sin(clockTime * 1.8 + p.phase) * 0.06;
+      });
+      bokehPoints.position.y = Math.sin(clockTime * 0.9) * 0.15;
+      stars.rotation.y += dt * 0.01;
+
+      renderer.render(scene, camera);
+    }
+    requestAnimationFrame(animate);
+
+    function resizeView() {
+      if (!container.clientWidth || !container.clientHeight) return;
+      camera.aspect = container.clientWidth / container.clientHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(container.clientWidth, container.clientHeight);
+    }
+    window.addEventListener('resize', resizeView);
+    if (window.ResizeObserver) new ResizeObserver(resizeView).observe(container);
+
+
+    // ===== Installable app (PWA) =====
+    (function setupInstall() {
+      const btn = $('btn-install'), hint = $('install-hint');
+      const standalone = window.matchMedia('(display-mode: standalone)').matches || window.matchMedia('(display-mode: fullscreen)').matches || navigator.standalone === true;
+      const onGithub = /github\.io$/.test(location.hostname) || location.hostname === 'localhost' || location.hostname === '127.0.0.1';
+      if (!onGithub || standalone) return;
+      if ('serviceWorker' in navigator) navigator.serviceWorker.register('../sw.js').catch(() => {});
+      let deferred = null;
+      window.addEventListener('beforeinstallprompt', (e) => {
+        e.preventDefault();
+        deferred = e;
+        btn.classList.remove('hidden');
+      });
+      window.addEventListener('appinstalled', () => { btn.classList.add('hidden'); hint.classList.add('hidden'); });
+      const ua = navigator.userAgent;
+      const isIOS = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+      if (isIOS) btn.classList.remove('hidden');
+      btn.addEventListener('click', async () => {
+        if (deferred) {
+          deferred.prompt();
+          await deferred.userChoice.catch(() => {});
+          deferred = null;
+          btn.classList.add('hidden');
+          return;
+        }
+        hint.innerHTML = isIOS
+          ? '用 <b>Safari</b> 開啟本頁 → 點下方 <b>分享</b> 按鈕 <b>⬆︎</b> → 選 <b>「加入主畫面」</b> → 新增。'
+          : '在瀏覽器選單（⋮）中選 <b>「安裝應用程式」</b> 或 <b>「加到主畫面」</b>。';
+        hint.classList.remove('hidden');
+      });
+    })();
+
+    // ===== Voxel / block style =====
+    (function voxelStyle() {
+      // --- 16×16 pixel textures (grayscale so theme colours can tint them) ---
+      function pixelTex(draw, size) {
+        size = size || 16;
+        const c = document.createElement('canvas');
+        c.width = c.height = size;
+        const ctx = c.getContext('2d');
+        draw(ctx, size);
+        const t = new THREE.CanvasTexture(c);
+        t.magFilter = THREE.LinearFilter;
+        t.minFilter = THREE.LinearMipmapLinearFilter;
+        t.wrapS = t.wrapT = THREE.RepeatWrapping;
+        t.encoding = THREE.sRGBEncoding;
+        return t;
+      }
+      const rnd = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
+      function noise(ctx, n, lo, hi) {
+        for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+          const v = rnd(lo, hi);
+          ctx.fillStyle = 'rgb(' + v + ',' + v + ',' + v + ')';
+          ctx.fillRect(x, y, 1, 1);
+        }
+      }
+      const grassTex = pixelTex((ctx, n) => { noise(ctx, n, 185, 255); });
+      grassTex.repeat.set(9, 24);
+      const leafTex = pixelTex((ctx, n) => {
+        noise(ctx, n, 150, 255);
+        for (let i = 0; i < 26; i++) { ctx.fillStyle = 'rgb(95,95,95)'; ctx.fillRect(rnd(0, n - 1), rnd(0, n - 1), 1, 1); }
+      });
+      const stoneTex = pixelTex((ctx, n) => {
+        noise(ctx, n, 120, 175);
+        ctx.fillStyle = 'rgb(90,90,95)';
+        for (let i = 0; i < 6; i++) { const x = rnd(0, n - 3), y = rnd(0, n - 1); ctx.fillRect(x, y, rnd(2, 4), 1); }
+      }, 32);
+      const barkTex = pixelTex((ctx, n) => {
+        for (let x = 0; x < n; x++) for (let y = 0; y < n; y++) {
+          const v = (x % 4 === 0 ? 70 : 105) + rnd(-15, 15);
+          ctx.fillStyle = 'rgb(' + (v + 20) + ',' + Math.round(v * 0.72) + ',' + Math.round(v * 0.45) + ')';
+          ctx.fillRect(x, y, 1, 1);
+        }
+      });
+      const waterTex = pixelTex((ctx, n) => {
+        for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+          const v = rnd(0, 40);
+          ctx.fillStyle = 'rgb(' + (40 + v) + ',' + (110 + v) + ',' + (230 + Math.min(25, v)) + ')';
+          ctx.fillRect(x, y, 1, 1);
+        }
+      });
+      waterTex.repeat.set(3, 24);
+
+      // Smooth Power-Pros look: keep the original asphalt canvas (stage looks may swap in brick / wood)
+      const roadOrigImg = roadTex.image;
+      riverMat.map = waterTex; riverMat.needsUpdate = true;
+
+      // (Block conversion removed: runner, obstacles and scenery keep their original rounded Power-Pros shapes)
+
+      // Blocky clouds drifting overhead
+      const cloudMat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 1, transparent: true, opacity: 0.92 });
+      const clouds = [];
+      for (let i = 0; i < 9; i++) {
+        const cg = new THREE.Group();
+        const n = 2 + rnd(0, 3);
+        for (let j = 0; j < n; j++) {
+          const m = new THREE.Mesh(new THREE.SphereGeometry(1.1 + Math.random() * 0.8, 16, 12), cloudMat);
+          m.scale.y = 0.55;
+          m.position.set(j * 1.6 - n * 0.8, 0, (Math.random() - 0.5) * 1.6);
+          cg.add(m);
+        }
+        cg.position.set((Math.random() - 0.5) * 50, 13 + Math.random() * 5, -30 + Math.random() * 50);
+        scene.add(cg);
+        clouds.push(cg);
+      }
+      (function driftClouds() {
+        requestAnimationFrame(driftClouds);
+        const sp = phase === 'running' ? 0.03 : 0.008;
+        clouds.forEach((c) => { c.position.z -= sp; if (c.position.z < -35) c.position.z = 25; });
+        treeGroup.visible = !customizing;   // keep the orbiting outfit camera clear of tree trunks
+      })();
+
+      // ===== Per-stage materials (road / trees / buildings / sky effects) =====
+      function px(ctx, x, y, r, g, b) { ctx.fillStyle = 'rgb(' + r + ',' + g + ',' + b + ')'; ctx.fillRect(x, y, 1, 1); }
+      const ROAD_TEX = {
+        asphalt: pixelTex((ctx, n) => {
+          for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const v = rnd(62, 92); px(ctx, x, y, v, v, v + 4); }
+          for (let i = 0; i < 18; i++) { const v = rnd(110, 130); px(ctx, rnd(0, n - 1), rnd(0, n - 1), v, v, v); }
+          for (let y = 0; y < n / 2; y++) { px(ctx, 15, y, 245, 245, 240); px(ctx, 16, y, 245, 245, 240); }
+          for (let y = 0; y < n; y++) { px(ctx, 1, y, 235, 235, 230); px(ctx, n - 2, y, 235, 235, 230); }
+        }, 32),
+        wood: pixelTex((ctx, n) => {
+          for (let y = 0; y < n; y++) {
+            const plank = Math.floor(y / 4), gap = y % 4 === 3;
+            for (let x = 0; x < n; x++) {
+              if (gap) { px(ctx, x, y, 70, 45, 25); continue; }
+              const base = plank % 2 ? 160 : 145, v = base + rnd(-12, 12);
+              px(ctx, x, y, v, Math.round(v * 0.68), Math.round(v * 0.4));
+            }
+            if (!gap && y % 4 === 1) { px(ctx, 3, y, 60, 60, 60); px(ctx, n - 4, y, 60, 60, 60); }
+          }
+        }, 32),
+        brick: pixelTex((ctx, n) => {
+          for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+            const row = Math.floor(y / 4), off = row % 2 ? 4 : 0;
+            const mortar = y % 4 === 3 || (x + off) % 8 === 7;
+            if (mortar) px(ctx, x, y, 205, 190, 168);
+            else { const v = rnd(-14, 14); px(ctx, x, y, 168 + v, 72 + v / 2, 52 + v / 2); }
+          }
+        }, 32),
+        dirt: pixelTex((ctx, n) => {
+          for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const v = rnd(-18, 18); px(ctx, x, y, 150 + v, 112 + v, 70 + v); }
+          for (let i = 0; i < 14; i++) { const v = rnd(150, 185); px(ctx, rnd(0, n - 1), rnd(0, n - 1), v, v, v - 10); }
+        }, 32),
+        snow: pixelTex((ctx, n) => {
+          for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const v = rnd(225, 255); px(ctx, x, y, v - 8, v - 3, 255); }
+          for (let i = 0; i < 20; i++) px(ctx, rnd(0, n - 1), rnd(0, n - 1), 180, 205, 235);
+        }, 32)
+      };
+      const brickWallTex = pixelTex((ctx, n) => {
+        for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+          const row = Math.floor(y / 3), off = row % 2 ? 3 : 0;
+          const mortar = y % 3 === 2 || (x + off) % 6 === 5;
+          if (mortar) px(ctx, x, y, 200, 195, 185);
+          else { const v = rnd(-16, 16); px(ctx, x, y, 175 + v, 85 + v / 2, 65 + v / 2); }
+        }
+        for (let wy = 4; wy < n - 4; wy += 9) for (let wx = 3; wx < n - 3; wx += 8) { ctx.fillStyle = '#1e293b'; ctx.fillRect(wx, wy, 4, 5); }
+      }, 32);
+      const glassTex = pixelTex((ctx, n) => {
+        for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+          const frame = x % 8 === 0 || y % 8 === 0;
+          if (frame) px(ctx, x, y, 200, 210, 220);
+          else { const v = rnd(-10, 10) + (x + y) % 8 * 3; px(ctx, x, y, 70 + v, 130 + v, 190 + v); }
+        }
+      }, 32);
+
+      // [road texture, road repeat.x, road tint, leaf colour, ground colour, building skin]
+      // Kanazawa: rainy race day (rain fx) until the brighter final stretch
+      const STAGE_LOOK = [
+        { road: 'brick',   rx: 3, roadTint: '#ffffff', leaf: '#d9a23a', ground: '#6f9a4a', bldg: 'brick', fx: 'rain' },
+        { road: 'asphalt', rx: 1, roadTint: '#ffffff', leaf: '#4f8a3a', ground: '#7a8a6a', bldg: 'glass', fx: 'rain' },
+        { road: 'asphalt', rx: 1, roadTint: '#ffffff', leaf: '#e0b040', ground: '#6f9a4a', bldg: 'brick', fx: 'rain' },
+        { road: 'asphalt', rx: 1, roadTint: '#e5e7eb', leaf: '#3f7d2c', ground: '#5f8f3a', bldg: null,    fx: 'rain' },
+        { road: 'brick',   rx: 3, roadTint: '#ffffff', leaf: '#d97a2b', ground: '#7a8f4a', bldg: 'brick', fx: 'rain' },
+        { road: 'wood',    rx: 3, roadTint: '#ffffff', leaf: '#c98a2b', ground: '#7a8a5a', bldg: 'brick', fx: 'rain' },
+        { road: 'asphalt', rx: 1, roadTint: '#c7cbd6', leaf: '#6b7a4a', ground: '#5a6a4a', bldg: 'glass', fx: 'rain' },
+        { road: 'asphalt', rx: 1, roadTint: '#ffffff', leaf: '#a3c94a', ground: '#84cc16', bldg: null,    fx: null },
+        { road: 'snow',    rx: 3, roadTint: '#c7d2fe', leaf: '#e0f2fe', ground: '#e2e8f0', bldg: 'glass', fx: 'snow' }
+      ];
+      // Let the stage tint drive tree / ground / road colours directly
+      treeBaseColors.forEach((c, i) => c.setRGB(1 - (i % 4) * 0.06, 1 - (i % 3) * 0.04, 1 - (i % 4) * 0.06));
+      STAGE_LOOK.forEach((L, i) => { if (STAGES[i]) { STAGES[i].tree = L.leaf; STAGES[i].grass = L.ground; STAGES[i].road = L.roadTint; } });
+
+      const bldgBase = buildings.map((b) => b.material.color.clone());
+      function setStageLook(idx) {
+        const L = STAGE_LOOK[Math.min(idx, STAGE_LOOK.length - 1)];
+        if (L.road === 'asphalt') { roadTex.image = roadOrigImg; roadTex.repeat.set(4, 12); }
+        else { roadTex.image = ROAD_TEX[L.road].image; roadTex.repeat.set(L.rx, 22); }
+        roadTex.needsUpdate = true;
+        buildings.forEach((b, i) => {
+          b.material.map = L.bldg === 'brick' ? brickWallTex : L.bldg === 'glass' ? glassTex : null;
+          b.material.color.copy(L.bldg ? new THREE.Color('#ffffff') : bldgBase[i]);
+          b.material.needsUpdate = true;
+        });
+        weather = L.fx;
+      }
+
+      // Square moon
+      const moon = new THREE.Mesh(new THREE.SphereGeometry(1.7, 24, 16), new THREE.MeshBasicMaterial({ color: '#fef9c3', fog: false, transparent: true, opacity: 0 }));
+      moon.position.set(-16, 24, -45);
+      moon.lookAt(0, 2, 6);
+      scene.add(moon);
+
+      // Falling petals / snow (small cubes around the runner)
+      let weather = null;
+      const flakeMat = new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.9 });
+      const flakes = [];
+      for (let i = 0; i < 90; i++) {
+        const f = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.09, 0.09), flakeMat);
+        f.position.set((Math.random() - 0.5) * 16, Math.random() * 10, -6 + Math.random() * 20);
+        f.userData.v = 0.6 + Math.random() * 0.8;
+        f.userData.p = Math.random() * 6;
+        f.visible = false;
+        scene.add(f);
+        flakes.push(f);
+      }
+      let lastStage = -1, lastT = performance.now();
+      (function stageLoop(now) {
+        requestAnimationFrame(stageLoop);
+        const dt = Math.min(0.05, ((now || performance.now()) - lastT) / 1000);
+        lastT = now || performance.now();
+        if (stageIdx !== lastStage) { lastStage = stageIdx; setStageLook(stageIdx); }
+        const showMoon = vis.starV > 0.3 || weather === 'moon' || weather === 'snow';
+        moon.material.opacity += ((showMoon ? 1 : 0) - moon.material.opacity) * Math.min(1, dt * 1.5);
+        moon.visible = moon.material.opacity > 0.02;
+        const rain = weather === 'rain';
+        const fx = weather === 'petals' || weather === 'snow' || rain;
+        flakeMat.color.set(weather === 'petals' ? '#f9a8d4' : rain ? '#cbd5e1' : '#ffffff');
+        flakeMat.opacity = rain ? 0.55 : 0.9;
+        const moving = phase === 'running';
+        flakes.forEach((f) => {
+          f.visible = fx;
+          if (!fx) return;
+          f.scale.set(rain ? 0.35 : 1, rain ? 5 : 1, rain ? 0.35 : 1);
+          f.position.y -= dt * f.userData.v * (rain ? 9 : weather === 'snow' ? 1.6 : 1.1);
+          f.position.x += Math.sin(now / 600 + f.userData.p) * dt * (weather === 'petals' ? 0.8 : rain ? 0 : 0.3);
+          if (moving) f.position.z -= dt * 3;
+          if (rain) f.rotation.set(0, 0, 0); else { f.rotation.x += dt * 2; f.rotation.y += dt * 1.5; }
+          if (f.position.y < 0 || f.position.z < -8) {
+            f.position.set((Math.random() - 0.5) * 16, 8 + Math.random() * 3, -4 + Math.random() * 18);
+          }
+        });
+      })();
+      setStageLook(0);
+      applyTheme(STAGES[0], 1);
+
+      // Flat square shadow & square sparkles already come from the conversion above.
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+    })();
+
+    // Initial UI state
+    setMusicOn(true);
+    setSfxOn(true);
+    setPlayUI();
+  </script>
+</body>
+</html>
