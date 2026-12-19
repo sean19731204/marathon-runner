@@ -138,7 +138,7 @@
         <div class="rounded-full bg-slate-900/80 border border-rose-500/40 px-2.5 py-0.5 text-xs font-bold text-rose-300"><span id="level-val">Lv.1</span> · <span id="stage-val">起跑區</span></div>
         <div id="slope-badge" class="hidden rounded-full px-2.5 py-0.5 text-xs font-bold"></div>
         <div id="combo-badge" class="opacity-0 transition-opacity duration-200 rounded-full bg-orange-500/90 text-slate-950 px-2.5 py-0.5 text-xs font-black">×1.0 COMBO</div>
-        <div id="shield-badge" class="hidden rounded-full bg-sky-400/90 text-slate-950 px-2.5 py-0.5 text-xs font-black">🛡️ 護盾</div>
+        <div id="boost-badge" class="hidden rounded-full bg-amber-400/90 text-slate-950 px-2.5 py-0.5 text-xs font-black">⚡ 加速</div>
       </div>
       <!-- 42.195K Marathon Progress Bar -->
       <div id="progress-wrap" class="max-w-md w-full bg-slate-900/75 backdrop-blur border border-slate-700/70 rounded-xl px-2.5 py-1.5 shadow">
@@ -217,7 +217,8 @@
         <ul class="text-left text-xs text-slate-300 space-y-1 mb-4 bg-slate-800/70 rounded-xl p-3 border border-slate-700/60">
           <li>⬆️ <b>跳躍</b>越過三角錐、欄架（可二段跳）</li>
           <li>⬇️ <b>滑行</b>鑽過充氣拱門、加油布條</li>
-          <li>🛡️ 護盾可擋一次碰撞 · 🔥 連續閃避倍率最高 ×3</li>
+          <li>💥 撞到障礙不會出局，但會<b>減速＋罰時</b>（20–30 秒）· 🔥 連續閃避倍率最高 ×3</li>
+          <li>⚡ <b>能量膠</b>短暫加速 · ✨ <b>金箔衝刺</b>加速更久，還能把障礙撞飛不罰時</li>
           <li>⛰️ 上坡變慢、下坡變快 · 每 10K 有補給站</li>
         </ul>
         <label class="block text-left mb-3">
@@ -338,7 +339,7 @@
     const stageValEl = $('stage-val');
     const slopeBadge = $('slope-badge');
     const comboBadge = $('combo-badge');
-    const shieldBadge = $('shield-badge');
+    const boostBadge = $('boost-badge');
     const bonusPopupEl = $('bonus-popup');
     const announceEl = $('announce');
     const announceTitle = $('announce-title');
@@ -1226,7 +1227,7 @@
     world.add(shadowDisc);
 
 
-    // ===== 8. Scenery extras: buildings, river, street lamps, stars, shield bubble =====
+    // ===== 8. Scenery extras: buildings, river, street lamps, stars, boost aura =====
     function createWindowTexture() {
       const c = document.createElement('canvas');
       c.width = 64; c.height = 128;
@@ -1504,7 +1505,11 @@
     let distKm = 0, gameTime = 0, simTime = 0, lastKmSim = 0, lastKmInt = 0;
     let ultraMode = false, finishSpawned = false;
     let comboStreak = 0, maxCombo = 0, comboMult = 1;
-    let hasShield = false, invulnTimer = 0, shieldTimer = 22;
+    let invulnTimer = 0, boostSpawnTimer = 9;
+    let boostT = 0, boostDur = 1, boostMul = 1, boostRush = false, boostCur = 1;   // short speed bursts from boost items
+    let stumbleT = 0, penaltySim = 0, hitCount = 0, ultraHits = 0;               // obstacle hits: slow down + time penalty
+    const STUMBLE_T = 2.0, ULTRA_LIVES = 3;
+    const HIT_PENALTY = { cone: 20, double_cone: 20, hurdle: 30, tall_hurdle: 30, arch: 30, banner: 30 };
     let firstOverheadShown = false;
 
     // Hills
@@ -1772,12 +1777,12 @@
 
       group.position.set(0, 0, SPAWN_Z);
       world.add(group);
-      obstacles.push({ group, hitHeight, hitRadiusZ, overhead, passed: false, hit: false });
+      obstacles.push({ group, type, hitHeight, hitRadiusZ, overhead, passed: false, hit: false });
     }
 
     function clearList(list) { list.forEach((o) => disposeGroup(o.group)); list.length = 0; }
 
-    // ===== 12. Supplies & Shield item =====
+    // ===== 12. Supplies & boost items =====
     const SUP_GEO = {
       bar: regGeo(new THREE.BoxGeometry(0.28, 0.36, 0.14)),
       barCap: regGeo(new THREE.CylinderGeometry(0.05, 0.06, 0.10, 10)),
@@ -1819,17 +1824,69 @@
       supplies.push({ group, baseY, kind: 'supply', points: isEnergy ? 150 : 100, label: isEnergy ? '能量補給' : '運動飲料', phase: Math.random() * Math.PI * 2 });
     }
 
-    const shieldItemMat = regMat(new THREE.MeshStandardMaterial({ color: '#7dd3fc', emissive: '#0ea5e9', emissiveIntensity: 0.6, roughness: 0.2, metalness: 0.3 }));
-    function createShieldItem() {
+    function gMesh(parent, geo, mat, x, y, z) { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true; parent.add(m); return m; }
+    const boostBoltMat = regMat(new THREE.MeshStandardMaterial({ color: '#fb923c', emissive: '#f97316', emissiveIntensity: 0.75, roughness: 0.3, metalness: 0.2 }));
+    const boostGoldMat = regMat(new THREE.MeshStandardMaterial({ color: '#facc15', emissive: '#eab308', emissiveIntensity: 0.55, roughness: 0.18, metalness: 0.85 }));
+    const boltShape = (() => {
+      const sh = new THREE.Shape();
+      [[0.06, 0.34], [-0.17, 0.02], [-0.02, 0.02], [-0.1, -0.34], [0.17, 0.06], [0.02, 0.06], [0.06, 0.34]].forEach(([x, y], i) => (i ? sh.lineTo(x, y) : sh.moveTo(x, y)));
+      return sh;
+    })();
+    function createBoostItem(gold) {
       const group = new THREE.Group();
-      const core = new THREE.Mesh(SUP_GEO.shieldCore, shieldItemMat);
-      core.castShadow = true;
-      group.add(core);
-      const halo = new THREE.Mesh(SUP_GEO.shieldHalo, shieldItemMat);
-      group.add(halo);
-      group.position.set(0, 0.6, SPAWN_Z);
+      if (gold) {        // ✨ gold-leaf energy drink (Kanazawa makes 99% of Japan's gold leaf)
+        gMesh(group, new THREE.CylinderGeometry(0.13, 0.13, 0.4, 16), boostGoldMat, 0, 0, 0);
+        gMesh(group, new THREE.CylinderGeometry(0.135, 0.135, 0.12, 16), whiteMat, 0, 0.02, 0);
+        gMesh(group, new THREE.CylinderGeometry(0.06, 0.06, 0.08, 12), boostGoldMat, 0, 0.24, 0);
+        [0, 1, 2, 3].forEach((i) => {
+          const st = gMesh(group, new THREE.OctahedronGeometry(0.07, 0), boostGoldMat, Math.cos(i * 1.57) * 0.34, 0.1 + (i % 2) * 0.15, Math.sin(i * 1.57) * 0.34);
+          st.scale.y = 1.8;
+        });
+      } else {           // ⚡ energy gel
+        const bolt = gMesh(group, new THREE.ExtrudeGeometry(boltShape, { depth: 0.1, bevelEnabled: false }), boostBoltMat, 0, 0, -0.05);
+        bolt.scale.setScalar(1.15);
+      }
+      const halo = gMesh(group, new THREE.TorusGeometry(0.42, 0.03, 8, 24), gold ? boostGoldMat : boostBoltMat, 0, 0, 0);
+      const baseY = Math.random() < 0.35 ? 1.45 : 0.6;
+      group.position.set(0, baseY, SPAWN_Z);
       world.add(group);
-      supplies.push({ group, baseY: 0.6, kind: 'shield', phase: 0 });
+      supplies.push({ group, baseY, kind: 'boost', gold, halo, phase: 0 });
+    }
+    function startBoost(gold) {
+      boostDur = boostT = gold ? 4.0 : 3.0;
+      boostMul = gold ? 1.75 : 1.5;
+      boostRush = !!gold;
+      stumbleT = 0;
+      boostBadge.classList.remove('hidden');
+      boostBadge.className = 'rounded-full px-2.5 py-0.5 text-xs font-black ' + (gold ? 'bg-yellow-300/90 text-slate-950' : 'bg-amber-400/90 text-slate-950');
+      bubbleMat.color.set(gold ? '#fde047' : '#fdba74'); bubbleMat.emissive.set(gold ? '#eab308' : '#f97316');
+      showBonusPopup(gold ? '✨ 金箔衝刺！撞飛障礙不罰時' : '⚡ 能量膠加速！', gold ? 'bg-yellow-300/90 text-slate-950' : 'bg-amber-400/90 text-slate-950');
+      playSfx('combo'); playSfx('supply');
+    }
+    function hitObstacle(ob) {
+      ob.hit = true;
+      ob.fly = { t: 0, y0: ob.group.position.y, spin: Math.random() < 0.5 ? -1 : 1 };
+      invulnTimer = 1.2;
+      if (boostRush) {                       // gold rush: smash through, no penalty
+        const p = addPoints(30);
+        showBonusPopup('✨ 撞飛！+' + p, 'bg-yellow-300/90 text-slate-950');
+        playSfx('dodge'); playSfx('ka', 0.8);
+        return;
+      }
+      const pen = HIT_PENALTY[ob.type] || 20;
+      penaltySim += pen; hitCount += 1;
+      stumbleT = STUMBLE_T;
+      boostT = 0;
+      comboStreak = 0; comboMult = 1; updateComboUI();
+      playSfx('hit');
+      triggerShake(0.25, 0.3);
+      emitParticles('dust', 0, 0.8, 0, 14);
+      if (ultraMode) {
+        ultraHits += 1;
+        const left = ULTRA_LIVES - ultraHits;
+        if (left <= 0) { triggerGameOver(); return; }
+        showBonusPopup('💥 罰時 +' + pen + ' 秒 · 超馬剩 ' + left + ' 次機會', 'bg-rose-500/90 text-white');
+      } else showBonusPopup('💥 撞到了！減速 · 罰時 +' + pen + ' 秒', 'bg-rose-500/90 text-white');
     }
 
     // ===== 13. Roadside props: km signs, hill signs, cheer squads, stations, finish arch =====
@@ -2071,7 +2128,7 @@
       $('finish-score').textContent = Math.floor(score);
       $('finish-pace').textContent = fmtPace(finishSim / MARATHON);
       $('finish-records').textContent = msgs.length ? '🎉 刷新個人紀錄：' + msgs.join('、') : '';
-      $('finish-sub').textContent = bibLabel() + playerName + ' · 42.195K';
+      $('finish-sub').textContent = bibLabel() + playerName + ' · 42.195K' + (hitCount ? ' · 撞到 ' + hitCount + ' 次（罰時 +' + penaltySim + ' 秒）' : ' · 零碰撞完賽！');
       finishOverlay.classList.remove('hidden');
       lastFinishSim = finishSim;
       submitToLeaderboard('finish-lb', { finished: true, time: finishSim });
@@ -2083,7 +2140,8 @@
       phase = 'running';
       setPlayUI();
       nextHillKm = distKm + 1.2;
-      announce('🔥 超馬模式', '沒有終點，看你能跑多遠！', 2000);
+      ultraHits = 0;
+      announce('🔥 超馬模式', '沒有終點 · 撞到 ' + ULTRA_LIVES + ' 次就結束！', 2200);
       Music.start(7);
     }
 
@@ -2094,7 +2152,7 @@
       distKm = 0; gameTime = 0; simTime = 0; lastKmSim = 0; lastKmInt = 0;
       ultraMode = false; finishSpawned = false;
       comboStreak = 0; maxCombo = 0; comboMult = 1;
-      hasShield = false; invulnTimer = 0; shieldTimer = 22;
+      invulnTimer = 0; boostSpawnTimer = 9; boostT = 0; boostRush = false; boostCur = 1; stumbleT = 0; penaltySim = 0; hitCount = 0; ultraHits = 0;
       slopeFactor = 1; slopeTarget = 1; slopeTilt = 0; world.rotation.x = 0;
       hillState = 'none'; nextHillKm = 2.2 + Math.random() * 1.5;
       nextCheerKm = 1.6 + Math.random() * 1.5;
@@ -2114,7 +2172,7 @@
       scoreValEl.textContent = '0';
       distValEl.textContent = '0.00';
       timeValEl.textContent = fmtTime(0);
-      shieldBadge.classList.add('hidden');
+      boostBadge.classList.add('hidden');
       updateComboUI(); updateSlopeUI(); updateProgressUI();
       gameoverOverlay.classList.add('hidden');
       finishOverlay.classList.add('hidden');
@@ -2769,7 +2827,12 @@
         world.rotation.x = slopeTilt;
         Music.tempoMul = (1 + (currentLevel - 1) * 0.025) * (0.88 + (slopeFactor - 0.8) * 0.6);
 
-        const effectiveSpeed = animSpeed * difficultyBoost * slopeFactor;
+        // boost bursts and post-hit stumbles change the pace for a few seconds
+        if (boostT > 0) { boostT -= dt; if (boostT <= 0) { boostT = 0; boostRush = false; boostBadge.classList.add('hidden'); } }
+        if (stumbleT > 0) stumbleT = Math.max(0, stumbleT - dt);
+        boostCur += ((boostT > 0 ? boostMul : 1) - boostCur) * Math.min(1, dt * 4);
+        const stumbleMul = stumbleT > 0 ? 0.4 + 0.6 * Math.pow(1 - stumbleT / STUMBLE_T, 1.5) : 1;
+        const effectiveSpeed = animSpeed * difficultyBoost * slopeFactor * boostCur * stumbleMul;
         const runWorldSpeed = 4.6 * effectiveSpeed;
         const ds = dt * runWorldSpeed;
 
@@ -2777,7 +2840,7 @@
         gameTime += dt;
         const prevDist = distKm, prevSim = simTime;
         distKm += dt * KM_PER_SEC * animSpeed * slopeFactor;
-        simTime = gameTime * SIM_SCALE;
+        simTime = gameTime * SIM_SCALE + penaltySim;
         score += dt * 15 * effectiveSpeed * comboMult;
 
         // Finish line
@@ -2842,23 +2905,20 @@
           if (!ob.hit && !ob.passed && Math.abs(z) < ob.hitRadiusZ + 0.18 && invulnTimer <= 0) {
             const collide = ob.overhead ? !isSliding : (jumpY < ob.hitHeight - 0.12);
             if (collide) {
-              if (hasShield) {
-                hasShield = false;
-                ob.hit = true;
-                ob.group.visible = false;
-                invulnTimer = 1.0;
-                comboStreak = 0; comboMult = 1; updateComboUI();
-                shieldBadge.classList.add('hidden');
-                bubble.userData.burst = 0.4;
-                emitParticles('shield', 0, hipGroup.position.y + 0.4, 0, 16);
-                triggerShake(0.22, 0.28);
-                showBonusPopup('🛡️ 護盾擋下了！連擊歸零', 'bg-sky-400/90 text-slate-950');
-                playSfx('shieldbreak');
-              } else {
-                triggerGameOver();
-                break;
-              }
+              hitObstacle(ob);
+              if (phase !== 'running') break;
             }
+          }
+          if (ob.fly) {                       // knocked over: ground obstacles tumble away, banners fall flat
+            const f = ob.fly; f.t += dt;
+            if (ob.overhead) ob.group.rotation.x = -Math.min(1, f.t / 0.45) * 1.5;
+            else {
+              ob.group.position.y = f.y0 + Math.max(0, 4.2 * f.t - 9 * f.t * f.t);
+              ob.group.position.x += dt * 3.2 * f.spin;
+              ob.group.rotation.x -= dt * 9;
+              ob.group.rotation.z += dt * 5 * f.spin;
+            }
+            if (f.t > 1.0 && !ob.overhead) ob.group.visible = false;
           }
           if (!ob.passed && !ob.hit && z < -0.5) {
             ob.passed = true;
@@ -2878,7 +2938,7 @@
         }
         if (phase !== 'running' && phase !== 'finished') { renderer.render(scene, camera); return; }
 
-        // Supplies & shield spawning
+        // Supplies & boost item spawning
         supplyTimer -= dt * effectiveSpeed;
         if (supplyTimer <= 0) {
           const tooClose = obstacles.some((ob) => ob.group.position.z > SPAWN_Z - 2.3);
@@ -2887,27 +2947,24 @@
             supplyTimer = inStation ? 0.35 + Math.random() * 0.3 : 2.0 + Math.random() * 1.6;
           } else supplyTimer = 0.3;
         }
-        shieldTimer -= dt;
-        if (shieldTimer <= 0) {
-          const tooClose = obstacles.some((ob) => ob.group.position.z > SPAWN_Z - 2.3);
-          if (hasShield) shieldTimer = 8;
-          else if (tooClose) shieldTimer = 0.3;
-          else { createShieldItem(); shieldTimer = 30 + Math.random() * 10; }
+        boostSpawnTimer -= dt;
+        if (boostSpawnTimer <= 0) {
+          const tooClose = obstacles.some((ob) => ob.group.position.z > SPAWN_Z - 2.3) || supplies.some((sp) => sp.group.position.z > SPAWN_Z - 2.3);
+          if (tooClose || boostT > 0 || stopSpawning) boostSpawnTimer = 0.4;
+          else { createBoostItem(Math.random() < 0.3); boostSpawnTimer = 11 + Math.random() * 8; }
         }
 
         for (let i = supplies.length - 1; i >= 0; i--) {
           const sp = supplies[i];
           sp.group.position.z -= ds;
           sp.group.rotation.y += dt * 3.2;
+          if (sp.halo) sp.halo.scale.setScalar(1 + Math.sin(clockTime * 8) * 0.12);
           sp.group.position.y = sp.baseY + Math.sin(clockTime * 4 + sp.phase) * 0.08;
           const runnerCenterY = (isSliding ? 0.3 : 0.78) + jumpY;
           if (Math.abs(sp.group.position.z) < 0.55 && Math.abs(runnerCenterY - sp.baseY) < 0.85) {
-            if (sp.kind === 'shield') {
-              hasShield = true;
-              shieldBadge.classList.remove('hidden');
-              emitParticles('shield', 0, sp.baseY, 0, 14);
-              showBonusPopup('🛡️ 取得護盾！', 'bg-sky-400/90 text-slate-950');
-              playSfx('shield');
+            if (sp.kind === 'boost') {
+              startBoost(sp.gold);
+              emitParticles('energy', 0, sp.baseY, 0, 16);
             } else {
               const p = addPoints(sp.points);
               supplyCount += 1;
@@ -2951,6 +3008,7 @@
           scoreValEl.textContent = Math.floor(score);
           distValEl.textContent = distKm.toFixed(2);
           timeValEl.textContent = fmtTime(simTime);
+          if (boostT > 0) boostBadge.textContent = (boostRush ? '✨ 金箔衝刺 ' : '⚡ 加速 ') + boostT.toFixed(1) + 's';
           updateProgressUI();
         }
       } else if (phase === 'ready') {
@@ -3013,20 +3071,21 @@
       const shadowScale = Math.max(0.35, (1.0 - Math.abs(Math.sin(cycle)) * 0.12) * (1.0 - jumpY * 0.28));
       shadowDisc.scale.set(shadowScale, shadowScale, 1);
 
-      // Shield bubble
-      if (hasShield || (bubble.userData.burst || 0) > 0) {
+      // Boost aura + wider field of view while boosting
+      if (boostT > 0 && phase === 'running') {
         bubble.visible = true;
         bubble.position.set(0, hipGroup.position.y + (isSliding ? 0.1 : 0.45), 0);
-        if (!hasShield) {
-          bubble.userData.burst -= dt;
-          const k = 1 - Math.max(0, bubble.userData.burst) / 0.4;
-          bubble.scale.setScalar(1 + k * 0.8);
-          bubbleMat.opacity = 0.35 * (1 - k);
-          if (bubble.userData.burst <= 0) { bubble.visible = false; bubble.scale.setScalar(1); bubbleMat.opacity = 0.16; }
-        } else {
-          bubble.scale.setScalar(1 + Math.sin(clockTime * 5) * 0.04);
-          bubbleMat.opacity = 0.15 + Math.sin(clockTime * 3) * 0.04;
-        }
+        const fade = Math.min(1, boostT / 0.6);
+        bubble.scale.setScalar(1 + Math.sin(clockTime * 9) * 0.05);
+        bubbleMat.opacity = (0.13 + Math.sin(clockTime * 14) * 0.04) * fade;
+      } else bubble.visible = false;
+      const fovGoal = 44 + (phase === 'running' ? (boostCur - 1) * 12 : 0);
+      if (Math.abs(camera.fov - fovGoal) > 0.05) { camera.fov += (fovGoal - camera.fov) * Math.min(1, dt * 5); camera.updateProjectionMatrix(); }
+      if (stumbleT > 0 && phase === 'running') {          // stagger after a hit
+        const k = stumbleT / STUMBLE_T;
+        torsoGroup.rotation.x += 0.5 * k;
+        rightArm.shoulder.rotation.x = -1.6 * k + rightArm.shoulder.rotation.x * (1 - k);
+        leftArm.shoulder.rotation.x = -1.2 * k + leftArm.shoulder.rotation.x * (1 - k);
       }
 
       pampasClusters.forEach((p) => {
