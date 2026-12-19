@@ -2264,7 +2264,8 @@
       el.innerHTML = '<div class="p-3 text-center text-slate-400">⏳ 上傳成績中…</div>';
       lbCall('submit', {
         name: playerName, score: Math.floor(score), dist: Math.round(distKm * 100) / 100,
-        time: Math.floor(extra.time || 0), finished: !!extra.finished
+        time: Math.floor(extra.time || 0), finished: !!extra.finished,
+        course: 'classic', look: currentLook
       }).then((d) => renderLeaderboard(elId, d))
         .catch((err) => { el.innerHTML = '<div class="p-3 text-center text-rose-300">排行榜暫時無法連線（' + escapeHtml(err) + '）<br>成績已存在這台裝置的個人紀錄。</div>'; });
     }
