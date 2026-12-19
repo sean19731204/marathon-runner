@@ -69,7 +69,7 @@ function submitScore(rec) {
   } finally {
     lock.releaseLock();
   }
-  return getTop({ name: name, course: course });
+  return getTop({ name: name, course: course, runScore: score });
 }
 
 /** 每人取最佳一次（依分數），排出前 10 名；只算同一條賽道 */
@@ -101,9 +101,17 @@ function getTop(opts) {
   const me = cleanName_(opts && opts.name);
   let myRank = 0;
   list.forEach(function (it, i) { if (it.name === me) myRank = i + 1; });
+  // 這一場成績在排行榜上的名次（跟其他人的最佳成績比，不用自己以前的紀錄）
+  let run = null;
+  if (opts && opts.runScore !== undefined) {
+    const rs = Number(opts.runScore) || 0;
+    run = { rank: 1 + list.filter(function (it) { return it.name !== me && it.score > rs; }).length, total: list.length };
+  }
   return {
     ok: true,
+    version: 2,
     course: course,
+    run: run,
     total: list.length,
     myRank: myRank,
     top: list.slice(0, 10).map(function (it, i) {

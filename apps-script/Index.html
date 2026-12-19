@@ -2257,6 +2257,7 @@
       });
       el.innerHTML = html;
       meta.textContent = data.myRank ? '你是第 ' + data.myRank + ' 名 / 共 ' + data.total + ' 人' : '共 ' + data.total + ' 人';
+      if (!data.version) el.innerHTML += '<div class="p-2 text-center text-amber-300 font-bold">⚠️ 排行榜程式（Code.gs）還是舊版，成績沒有分賽道。請更新 Code.gs 並部署「新版本」。</div>';
     }
     function submitToLeaderboard(elId, extra) {
       const el = $(elId), meta = $(elId + '-meta');
