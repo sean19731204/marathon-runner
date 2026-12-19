@@ -448,6 +448,8 @@
         case 'doko': tone(d, 'sine', 210, t, 0.18, 0.36 * g, 105); tone(d, 'triangle', 420, t, 0.07, 0.2 * g, 250); noise(d, t, 0.05, 0.2 * g, 'bandpass', 1200); break;
         case 'ka': noise(d, t, 0.04, 0.28 * g, 'highpass', 2800); tone(d, 'square', 1900, t, 0.03, 0.06 * g); break;
         case 'taiko': [[0, 'don'], [0.28, 'don'], [0.56, 'doko'], [0.7, 'doko'], [0.84, 'don'], [1.08, 'ka'], [1.16, 'ka']].forEach(([o, k]) => setTimeout(() => playSfx(k, g), o * 1000)); break;
+        case 'boom': tone(d, 'sine', 120, t, 0.5, 0.5 * g, 38); noise(d, t, 0.35, 0.35 * g, 'lowpass', 700); noise(d, t + 0.12, 0.5, 0.12 * g, 'highpass', 4000); break;
+        case 'launch': noise(d, t, 0.45, 0.08 * g, 'bandpass', 2400); tone(d, 'sine', 500, t, 0.45, 0.05 * g, 1600); break;
         case 'cheer': noise(d, t, 0.6, 0.12, 'bandpass', 1400); [659, 784, 988].forEach((f, i) => tone(d, pulseWave, f, t + 0.05 + i * 0.07, 0.1, 0.08)); break;
         case 'km': tone(d, 'triangle', 1318.5, t, 0.08, 0.1); tone(d, 'triangle', 1760, t + 0.09, 0.12, 0.1); break;
         case 'warn': tone(d, 'square', 880, t, 0.1, 0.06); tone(d, 'square', 880, t + 0.16, 0.1, 0.06); break;
@@ -583,7 +585,7 @@
     }
 
     // ===== Game phase (declared early; used by audio toggles) =====
-    let phase = 'ready'; // ready | running | paused | over | finished
+    let phase = 'ready'; // ready | opening | running | paused | over | finished
 
 
     // 1. Scene, Camera, Renderer
@@ -2132,6 +2134,7 @@
       shadowDisc.position.y = 0.02;
     }
     // tap during the victory run / ceremony to move on faster
+    container.addEventListener('pointerdown', () => { if (phase === 'opening') skipOpening(); });
     container.addEventListener('pointerdown', () => {
       if (phase !== 'finished' || !finishFx || (ceremony && ceremony.shown)) return;
       if (!ceremony) { finishFx.t = FINISH_COAST; startCeremony(); ceremony.t = 2.25; }
@@ -2598,6 +2601,341 @@
       });
     }
 
+    // ===== Opening ceremony at the start line: Kanazawa Castle, Kenroku-en and the Kaga-tobi ladder show =====
+    const OPEN_T = 9, OPEN_CD = 3;            // show length (s); the last 3 s are the 3-2-1 countdown
+    let opening = null, openingSeen = false;
+    function canvasTex(w, h, draw, rx, ry) {
+      const c = document.createElement('canvas'); c.width = w; c.height = h;
+      draw(c.getContext('2d'), w, h);
+      const t = new THREE.CanvasTexture(c);
+      t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rx || 1, ry || 1);
+      return t;
+    }
+    const ishigakiTex = canvasTex(256, 128, (x, w, h) => {
+      x.fillStyle = '#5b574f'; x.fillRect(0, 0, w, h);
+      for (let row = 0, y = 0; y < h; row++) {
+        const rh = 18 + (row * 7) % 9;
+        for (let px = -(row % 2) * 14; px < w; ) {
+          const sw = 22 + ((px * 13 + row * 31) % 17);
+          const g = 120 + ((px * 7 + row * 23) % 50);
+          x.fillStyle = 'rgb(' + g + ',' + (g - 4) + ',' + (g - 12) + ')';
+          x.beginPath(); x.roundRect ? x.roundRect(px + 1.5, y + 1.5, sw - 3, rh - 3, 4) : x.rect(px + 1.5, y + 1.5, sw - 3, rh - 3); x.fill();
+          px += sw;
+        }
+        y += rh;
+      }
+    }, 5, 1);
+    const namakoTex = canvasTex(64, 64, (x, w, h) => {
+      x.fillStyle = '#3a414b'; x.fillRect(0, 0, w, h);
+      x.strokeStyle = '#f1f5f9'; x.lineWidth = 7;
+      x.beginPath(); x.moveTo(0, 0); x.lineTo(w, h); x.moveTo(w, 0); x.lineTo(0, h); x.stroke();
+      x.beginPath(); x.moveTo(-w / 2, h / 2); x.lineTo(w / 2, -h / 2); x.moveTo(w / 2, h * 1.5); x.lineTo(w * 1.5, h / 2); x.stroke();
+    }, 1, 1);
+    const castleWall = regMat(new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.85 }));
+    const castleRoof = regMat(new THREE.MeshStandardMaterial({ color: '#bfcac6', roughness: 0.4, metalness: 0.3, side: THREE.DoubleSide })); // lead tiles
+    const castleDark = regMat(new THREE.MeshStandardMaterial({ color: '#2b2f36', roughness: 0.7 }));
+    const castleStone = regMat(new THREE.MeshStandardMaterial({ map: ishigakiTex, roughness: 0.95 }));
+    const gardenStone = regMat(new THREE.MeshStandardMaterial({ color: '#8d897e', roughness: 0.9 }));
+    const pondWater = regMat(new THREE.MeshStandardMaterial({ color: '#3d7f93', roughness: 0.12, metalness: 0.35 }));
+    const pineGreen = regMat(new THREE.MeshStandardMaterial({ color: '#24563a', roughness: 0.8 }));
+    const pineBark = regMat(new THREE.MeshStandardMaterial({ color: '#5a4030', roughness: 0.9 }));
+    const strawRope = regMat(new THREE.MeshStandardMaterial({ color: '#e9dcae', roughness: 0.8 }));
+    const bambooMat = regMat(new THREE.MeshStandardMaterial({ color: '#c8b45a', roughness: 0.6 }));
+    const tobiHappi = regMat(new THREE.MeshStandardMaterial({ color: '#1e2a4f', roughness: 0.6 }));
+    const tobiPants = regMat(new THREE.MeshStandardMaterial({ color: '#111827', roughness: 0.7 }));
+    const lanternGlow = regMat(new THREE.MeshStandardMaterial({ color: '#fde68a', emissive: '#f59e0b', emissiveIntensity: 0.6, roughness: 0.6 }));
+    const _up = new THREE.Vector3(0, 1, 0);
+    function rod(parent, mat, r, a, b) {
+      const v = new THREE.Vector3().subVectors(b, a), len = v.length();
+      const m = gMesh(parent, new THREE.CylinderGeometry(r, r, len, 6), mat, (a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2);
+      m.quaternion.setFromUnitVectors(_up, v.normalize());
+      return m;
+    }
+    function frust(parent, mat, wb, db, ratio, h, x, y, z) {   // square-ish frustum (stone base)
+      const geo = new THREE.CylinderGeometry(ratio, 1, 1, 4, 1); geo.rotateY(Math.PI / 4);
+      const m = gMesh(parent, geo, mat, x, y, z); m.scale.set(wb / Math.SQRT2, h, db / Math.SQRT2);
+      return m;
+    }
+    function roofPrism(parent, len, depth, h, x, y, z, ry) {     // curved Japanese roof, ridge along local x
+      const sh = new THREE.Shape();
+      sh.moveTo(-depth / 2, 0);
+      sh.quadraticCurveTo(-depth * 0.16, h * 0.3, 0, h);
+      sh.quadraticCurveTo(depth * 0.16, h * 0.3, depth / 2, 0);
+      sh.lineTo(depth / 2, -0.12); sh.lineTo(-depth / 2, -0.12); sh.lineTo(-depth / 2, 0);
+      const geo = new THREE.ExtrudeGeometry(sh, { depth: len, bevelEnabled: false });
+      geo.translate(0, 0, -len / 2);
+      const m = gMesh(parent, geo, castleRoof, x, y, z);
+      m.rotation.y = Math.PI / 2 + (ry || 0);
+      gMesh(parent, new THREE.BoxGeometry(len * 0.98, 0.14, 0.16), castleDark, x, y + h, z).rotation.y = ry || 0;  // ridge
+      return m;
+    }
+    function namakoBand(parent, w, h, x, y, z, ry) {
+      const t = namakoTex.clone(); t.needsUpdate = true; t.repeat.set(Math.max(1, Math.round(w / 0.5)), Math.max(1, Math.round(h / 0.5)));
+      const m = gMesh(parent, new THREE.PlaneGeometry(w, h), regMat(new THREE.MeshStandardMaterial({ map: t, roughness: 0.6 })), x, y, z);
+      m.rotation.y = ry || 0;
+      return m;
+    }
+    function windowsRow(parent, n, span, y, z) {
+      for (let i = 0; i < n; i++) gMesh(parent, new THREE.BoxGeometry(0.34, 0.4, 0.05), castleDark, -span / 2 + span * (i + 0.5) / n, y, z);
+    }
+    function yagura(parent, w, h, y, x, z) {    // one tower storey: white wall, namako lower half, windows, cross-gabled roof
+      gMesh(parent, new THREE.BoxGeometry(w, h, w), castleWall, x, y + h / 2, z);
+      namakoBand(parent, w, h * 0.42, x, y + h * 0.21, z + w / 2 + 0.01);
+      namakoBand(parent, w, h * 0.42, x + w / 2 + 0.01, y + h * 0.21, z, Math.PI / 2);
+      namakoBand(parent, w, h * 0.42, x - w / 2 - 0.01, y + h * 0.21, z, -Math.PI / 2);
+      const g = new THREE.Group(); g.position.set(x, 0, z); parent.add(g);
+      windowsRow(g, Math.max(2, Math.round(w / 1.1)), w * 0.8, y + h * 0.68, w / 2 + 0.02);
+      roofPrism(parent, w + 1.0, w + 1.2, h * 0.55, x, y + h, z);
+      roofPrism(parent, w + 0.6, w + 1.0, h * 0.62, x, y + h, z, Math.PI / 2);
+    }
+    function buildKzCastle() {
+      const g = new THREE.Group();
+      // ishigaki stone base
+      frust(g, castleStone, 19, 5.2, 0.9, 2.6, 0, 1.3, 0);
+      // gojukken-nagaya: long white storehouse wall between the towers
+      gMesh(g, new THREE.BoxGeometry(11, 2.0, 3.2), castleWall, 0, 2.6 + 1.0, 0);
+      namakoBand(g, 11, 0.9, 0, 2.6 + 0.45, 1.61);
+      windowsRow(g, 8, 10, 2.6 + 1.45, 1.62);
+      roofPrism(g, 12, 4.4, 1.2, 0, 4.6, 0);
+      // hishi-yagura (three storeys) on the left, tsuzuki-yagura (two) on the right
+      yagura(g, 3.8, 2.1, 2.6, -7, 0);
+      yagura(g, 2.8, 1.7, 2.6 + 2.1 + 1.0, -7, 0);
+      yagura(g, 2.0, 1.3, 2.6 + 2.1 + 1.0 + 1.7 + 0.85, -7, 0);
+      yagura(g, 3.4, 2.0, 2.6, 7, 0);
+      yagura(g, 2.4, 1.5, 2.6 + 2.0 + 0.95, 7, 0);
+      // shachi ornaments on the top ridge
+      [-0.75, 0.75].forEach((dx) => gMesh(g, new THREE.ConeGeometry(0.14, 0.42, 6), castleDark, -7 + dx, 2.6 + 2.1 + 1.0 + 1.7 + 0.85 + 1.3 + 0.95, 0));
+      const name = signBoard(['金澤城'], { bg: '#ffffff', fg: '#1f2937', border: '#1f2937', w: 256, h: 96 }, 1.6, 0.6, 0.2);
+      name.position.set(0, 0.2, 2.9); g.add(name);
+      return g;
+    }
+    function buildKenrokuen() {
+      const g = new THREE.Group();
+      // Kasumiga-ike pond with edge stones
+      const pond = gMesh(g, new THREE.CircleGeometry(1, 32), pondWater, 0, 0.04, 0);
+      pond.rotation.x = -Math.PI / 2; pond.scale.set(3.4, 2.3, 1); pond.receiveShadow = true;
+      for (let i = 0; i < 22; i++) {
+        const a = (i / 22) * Math.PI * 2;
+        const st = gMesh(g, new THREE.DodecahedronGeometry(0.22 + (i % 3) * 0.06, 0), gardenStone, Math.cos(a) * 3.45, 0.08, Math.sin(a) * 2.35);
+        st.scale.y = 0.55; st.rotation.y = i;
+      }
+      // Kotoji-toro: the two-legged stone lantern, one long leg in the water, one short leg on a rock
+      const L = new THREE.Group(); L.position.set(-1.4, 0, 1.2); L.scale.setScalar(1.55); g.add(L);
+      gMesh(L, new THREE.DodecahedronGeometry(0.34, 0), gardenStone, 0.34, 0.2, 0).scale.y = 0.9;
+      gMesh(L, new THREE.CylinderGeometry(0.055, 0.07, 1.0, 8), gardenStone, -0.32, 0.5, 0);
+      gMesh(L, new THREE.CylinderGeometry(0.055, 0.07, 0.62, 8), gardenStone, 0.34, 0.69, 0);
+      gMesh(L, new THREE.CylinderGeometry(0.5, 0.42, 0.09, 6), gardenStone, 0, 1.03, 0);
+      gMesh(L, new THREE.CylinderGeometry(0.2, 0.2, 0.3, 6), lanternGlow, 0, 1.22, 0);
+      gMesh(L, new THREE.CylinderGeometry(0.07, 0.78, 0.24, 6), gardenStone, 0, 1.5, 0);
+      gMesh(L, new THREE.SphereGeometry(0.09, 10, 8), gardenStone, 0, 1.66, 0);
+      // Yukizuri pines: a central pole with straw ropes fanning down to the branches
+      [[2.4, -1.6, 1.15], [-3.6, -2.4, 0.8]].forEach(([px, pz, k]) => {
+        const P = new THREE.Group(); P.position.set(px, 0, pz); P.scale.setScalar(k); g.add(P);
+        gMesh(P, new THREE.CylinderGeometry(0.1, 0.16, 1.7, 7), pineBark, 0, 0.85, 0).rotation.z = 0.12;
+        [[0, 1.4, 0, 1.3], [0.35, 1.95, 0.1, 1.0], [-0.2, 2.45, -0.1, 0.75]].forEach(([x, y, z, r]) => {
+          const pad = gMesh(P, new THREE.SphereGeometry(r, 12, 8), pineGreen, x, y, z); pad.scale.y = 0.32;
+        });
+        const top = new THREE.Vector3(0, 4.0, 0);
+        rod(P, bambooMat, 0.035, new THREE.Vector3(0, 1.4, 0), top);
+        for (let i = 0; i < 14; i++) {
+          const a = (i / 14) * Math.PI * 2;
+          rod(P, strawRope, 0.014, top, new THREE.Vector3(Math.cos(a) * 1.35, 1.35, Math.sin(a) * 1.35));
+        }
+      });
+      const name = signBoard(['兼六園'], { bg: '#14532d', fg: '#ffffff', border: '#fde68a', w: 256, h: 96 }, 1.3, 0.48, 0.9);
+      name.position.set(-3.2, 0, 2.0); name.rotation.y = 0.5; g.add(name);
+      return g;
+    }
+    function buildTobi(headband) {           // Kaga-tobi fireman: happi, momohiki, hachimaki; pivot at the hips
+      const g = new THREE.Group();
+      const legs = [-1, 1].map((s) => {
+        const l = new THREE.Group(); l.position.set(s * 0.09, 0, 0); g.add(l);
+        gMesh(l, new THREE.CylinderGeometry(0.06, 0.05, 0.5, 8), tobiPants, 0, -0.25, 0);
+        gMesh(l, new THREE.BoxGeometry(0.09, 0.05, 0.16), castleDark, 0, -0.5, 0.03);
+        return l;
+      });
+      gMesh(g, new THREE.CylinderGeometry(0.16, 0.15, 0.46, 12), tobiHappi, 0, 0.24, 0);
+      gMesh(g, new THREE.CylinderGeometry(0.165, 0.165, 0.07, 12), taikoBand, 0, 0.06, 0);
+      gMesh(g, new THREE.BoxGeometry(0.05, 0.36, 0.02), castleWall, -0.05, 0.27, 0.15).rotation.z = -0.25;
+      gMesh(g, new THREE.BoxGeometry(0.05, 0.36, 0.02), castleWall, 0.05, 0.27, 0.15).rotation.z = 0.25;
+      const head = new THREE.Group(); head.position.y = 0.62; g.add(head);
+      gMesh(head, new THREE.SphereGeometry(0.15, 14, 12), taikoSkinTone, 0, 0, 0);
+      gMesh(head, new THREE.SphereGeometry(0.155, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.45), taikoHair, 0, 0.02, -0.01);
+      gMesh(head, new THREE.TorusGeometry(0.152, 0.028, 6, 18), headband || castleWall, 0, 0.05, 0).rotation.x = Math.PI / 2;
+      [-1, 1].forEach((s) => gMesh(head, new THREE.SphereGeometry(0.02, 6, 6), taikoHair, s * 0.055, 0, 0.138));
+      const arms = [-1, 1].map((s) => {
+        const a = new THREE.Group(); a.position.set(s * 0.19, 0.43, 0); g.add(a);
+        gMesh(a, new THREE.CylinderGeometry(0.05, 0.055, 0.34, 8), tobiHappi, 0, -0.17, 0);
+        gMesh(a, new THREE.SphereGeometry(0.05, 8, 6), taikoSkinTone, 0, -0.36, 0);
+        return a;
+      });
+      return { g, legs, arms, head };
+    }
+    // Poses of the ladder-top performer (body roll, hip height above the ladder top, arm/leg spread)
+    const HASHIGO_POSES = [
+      { roll: 0, hy: 0.52, aL: -2.5, aR: 2.5, ax: 0, lL: -0.25, lR: 0.25 },          // 大の字 — arms up
+      { roll: 0, hy: 0.52, aL: -0.5, aR: 0.4, ax: -2.3, lL: -0.05, lR: 0.6 },        // 遠見 — shading the eyes
+      { roll: Math.PI / 2, hy: 0.12, aL: -1.5, aR: 1.5, ax: 0, lL: -0.5, lR: 0.5 },   // 腹亀 — lying flat across the top
+      { roll: Math.PI, hy: -0.05, aL: -0.7, aR: 0.7, ax: 0, lL: 0.9, lR: -0.9 }       // 逆さ大の字 — hanging upside down
+    ];
+    function buildHashigo() {
+      const g = new THREE.Group();
+      const H = 4.8;
+      [-1, 1].forEach((s) => gMesh(g, new THREE.CylinderGeometry(0.045, 0.055, H, 8), bambooMat, s * 0.24, H / 2, 0));
+      for (let y = 0.35; y < H; y += 0.4) gMesh(g, new THREE.CylinderGeometry(0.025, 0.025, 0.5, 6), bambooMat, 0, y, 0).rotation.z = Math.PI / 2;
+      const holders = [];
+      [[-1.05, 0.75], [1.05, 0.75], [-1.05, -0.75], [1.05, -0.75]].forEach(([hx, hz], i) => {
+        const f = buildTobi(taikoBand);
+        f.g.position.set(hx, 0.55, hz);
+        f.g.rotation.y = Math.atan2(-hx, -hz);
+        f.arms.forEach((a) => { a.rotation.x = -1.9; });
+        g.add(f.g);
+        rod(g, castleDark, 0.025, new THREE.Vector3(hx * 0.8, 1.05, hz * 0.8), new THREE.Vector3(Math.sign(hx) * 0.24, 2.5, 0));
+        gMesh(g, new THREE.ConeGeometry(0.05, 0.14, 5), castleDark, Math.sign(hx) * 0.26, 2.52, 0);
+        holders.push({ ...f, phase: i * 0.8 });
+      });
+      const top = new THREE.Group(); top.position.y = H; g.add(top);
+      const perf = buildTobi(taikoBand);
+      top.add(perf.g);
+      // a matoi standard and a lantern on a pole beside the ladder
+      rod(g, taikoStand, 0.03, new THREE.Vector3(1.6, 0, -0.2), new THREE.Vector3(1.6, 3.0, -0.2));
+      const matoi = new THREE.Group(); matoi.position.set(1.6, 3.0, -0.2); g.add(matoi);
+      gMesh(matoi, new THREE.SphereGeometry(0.2, 12, 10), castleWall, 0, 0.25, 0);
+      gMesh(matoi, new THREE.BoxGeometry(0.34, 0.12, 0.34), castleWall, 0, 0.05, 0);
+      for (let i = 0; i < 10; i++) {
+        const a = (i / 10) * Math.PI * 2;
+        const strip = gMesh(matoi, new THREE.BoxGeometry(0.05, 0.55, 0.015), castleWall, Math.cos(a) * 0.17, -0.3, Math.sin(a) * 0.17);
+        strip.rotation.y = -a;
+      }
+      return { g, top, perf, holders, matoi };
+    }
+    const FW_COLORS = ['#f87171', '#fbbf24', '#34d399', '#60a5fa', '#f472b6', '#ffffff', '#c084fc', '#fb923c'];
+    const sparkTex = canvasTex(32, 32, (x) => {
+      const gr = x.createRadialGradient(16, 16, 0, 16, 16, 16);
+      gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.35, 'rgba(255,255,255,0.8)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+      x.fillStyle = gr; x.fillRect(0, 0, 32, 32);
+    });
+    function launchFirework(op, big) {
+      let b = op.bursts.find((q) => q.t >= q.life);
+      if (!b) b = op.bursts.reduce((a, q) => (q.t > a.t ? q : a));
+      b.t = 0; b.life = big ? 2.2 : 1.7;
+      b.c.set(-15 + Math.random() * 18, 12 + Math.random() * 4, -27 + Math.random() * 6);
+      b.mat.color.set(FW_COLORS[Math.floor(Math.random() * FW_COLORS.length)]);
+      const sp = (big ? 6.5 : 4.6) * (0.85 + Math.random() * 0.3);
+      for (let i = 0; i < b.n; i++) {
+        const u = Math.random() * 2 - 1, a = Math.random() * Math.PI * 2, r = Math.sqrt(1 - u * u);
+        const k = sp * (0.9 + Math.random() * 0.2);
+        b.v[i * 3] = r * Math.cos(a) * k; b.v[i * 3 + 1] = u * k; b.v[i * 3 + 2] = r * Math.sin(a) * k;
+      }
+      b.pts.visible = true;
+      const vol = phase === 'opening' ? 0.7 : Math.max(0.1, 0.7 + op.group.position.z / 40);
+      playSfx('launch', vol);
+      setTimeout(() => playSfx('boom', vol), 260);
+    }
+    function updateFireworks(op, dt) {
+      op.bursts.forEach((b) => {
+        if (b.t >= b.life) { b.pts.visible = false; return; }
+        b.t += dt;
+        const t = b.t, drag = (1 - Math.exp(-1.7 * t)) / 1.7, pos = b.geo.attributes.position.array;
+        for (let i = 0; i < b.n; i++) {
+          pos[i * 3] = b.c.x + b.v[i * 3] * drag;
+          pos[i * 3 + 1] = b.c.y + b.v[i * 3 + 1] * drag - 0.9 * t * t;
+          pos[i * 3 + 2] = b.c.z + b.v[i * 3 + 2] * drag;
+        }
+        b.geo.attributes.position.needsUpdate = true;
+        b.mat.opacity = Math.max(0, 1 - Math.pow(t / b.life, 1.6));
+        b.mat.size = 0.8 * (1 - 0.45 * t / b.life);
+      });
+    }
+    function spawnOpeningShow(full) {
+      const g = new THREE.Group();
+      const castle = buildKzCastle(); castle.position.set(-6, 1.6, -24); castle.scale.setScalar(1.15); g.add(castle);
+      frust(g, regMat(new THREE.MeshStandardMaterial({ color: '#5f8f4e', roughness: 0.95 })), 30, 12, 0.85, 1.7, -6, 0.8, -24.5);   // castle park hill
+      const garden = buildKenrokuen(); garden.position.set(5.8, 0, -11.5); g.add(garden);
+      const lad = buildHashigo(); lad.g.position.set(-6.4, 0, -7.5); lad.g.rotation.y = 0.2; g.add(lad.g);
+      // taiko drummers playing the show
+      const drummers = [];
+      [[3.3, -6.2], [3.6, -8.6]].forEach(([x, z], i) => {
+        const p = buildTaikoDrummer(i);
+        p.g.position.set(x, 0, z); p.g.rotation.y = -1.2;
+        g.add(p.g); drummers.push({ ...p, phase: i * Math.PI });
+      });
+      // banner + start line
+      const banner = signBoard(['金沢マラソン 2026', '開幕式'], { bg: '#7f1d1d', fg: '#fde68a', border: '#fde68a', w: 512, h: 256 }, 2.3, 1.15, 1.5);
+      banner.position.set(3.9, 0, -3.4); banner.rotation.y = -0.3; g.add(banner);
+      const line = gMesh(g, new THREE.PlaneGeometry(5.6, 0.3), castleWall, 0, 0.03, 0.9); line.rotation.x = -Math.PI / 2;
+      // fireworks pool
+      const bursts = [];
+      for (let k = 0; k < 7; k++) {
+        const n = 90, geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
+        const mat = new THREE.PointsMaterial({ size: 0.8, map: sparkTex, transparent: true, depthWrite: false, fog: false });
+        const pts = new THREE.Points(geo, mat); pts.frustumCulled = false; pts.visible = false; g.add(pts);
+        bursts.push({ n, geo, mat, pts, v: new Float32Array(n * 3), c: new THREE.Vector3(), t: 9, life: 1 });
+      }
+      g.userData.keepZ = -70;
+      addProp(g);
+      g.position.z = 0;
+      opening = { group: g, lad, drummers, bursts, t: full ? 0 : OPEN_T - OPEN_CD - 0.05, fw: 0.4, lastCd: 0, said: full ? 0 : 2,
+        cam: { r: camState.radiusGoal, y: camState.targetGoal.y, th: camState.thetaGoal, ph: camState.phiGoal } };
+      const portrait = container.clientWidth < container.clientHeight;   // phones: pull further back so the castle fits
+      camState.radiusGoal = Math.max(camState.radiusGoal, portrait ? 17 : 10.5);
+      camState.targetGoal.y = portrait ? 4.4 : 3.1;
+      camState.thetaGoal = 0.25;
+      camState.phiGoal = 1.45;
+      scene.fog.density = Math.min(scene.fog.density, 0.011);   // clear air for the castle view; the theme eases it back once running
+    }
+    function updateOpening(dt) {
+      const op = opening;
+      if (!op) return;
+      if (!op.group.parent) { opening = null; return; }
+      op.t += dt;
+      const t = op.t;
+      // ladder-top performer: hold a pose ~2 s, blend into the next
+      const P = HASHIGO_POSES, per = 2.1, idx = Math.floor(t / per), f = Math.min(1, (t % per) / 0.55);
+      const a = P[(idx + P.length - 1) % P.length], b = P[idx % P.length], e = f * f * (3 - 2 * f);
+      const L = (k) => a[k] + (b[k] - a[k]) * e;
+      const pf = op.lad.perf;
+      pf.g.rotation.z = L('roll'); pf.g.position.y = L('hy');
+      pf.arms[0].rotation.z = L('aL'); pf.arms[1].rotation.z = L('aR'); pf.arms[0].rotation.x = 0; pf.arms[1].rotation.x = L('ax');
+      pf.legs[0].rotation.z = L('lL'); pf.legs[1].rotation.z = L('lR');
+      op.lad.g.rotation.z = Math.sin(t * 1.3) * 0.025;            // the ladder sways a little
+      op.lad.holders.forEach((h) => { h.g.position.y = 0.55 + Math.abs(Math.sin(t * 2 + h.phase)) * 0.02; });
+      op.lad.matoi.rotation.y = t * 3;                              // twirl the matoi standard
+      // drummers + sound
+      const beat = t * 4.2;
+      op.drummers.forEach((p) => {
+        const w = beat + p.phase;
+        p.arms[0].rotation.x = -1.8 - 0.85 * Math.sin(w);
+        p.arms[1].rotation.x = -1.8 - 0.85 * Math.sin(w + Math.PI);
+        p.body.position.y = Math.abs(Math.sin(w)) * 0.03;
+      });
+      const n = Math.floor((beat - Math.PI / 2) / Math.PI);
+      if (op.lastN === undefined) op.lastN = n;
+      if (n !== op.lastN) {
+        op.lastN = n;
+        const vol = phase === 'opening' ? 0.75 : Math.max(0, 0.75 + op.group.position.z / 30);
+        if (vol > 0.05) {
+          playSfx(n % 4 === 0 ? 'don' : 'doko', vol);
+          if (n % 8 === 7) setTimeout(() => playSfx('ka', vol), 110);
+        }
+      }
+      // fireworks over the castle
+      op.fw -= dt;
+      if (op.fw <= 0 && (phase === 'opening' || op.group.position.z > -30)) { launchFirework(op); op.fw = 0.6 + Math.random() * 0.6; }
+      updateFireworks(op, dt);
+      if (phase !== 'opening') return;
+      if (op.said < 1 && t > 0.15) { op.said = 1; announce('🏯 金澤馬拉松 開幕表演', '金澤城 × 兼六園（點擊畫面可跳過）', 2600); playSfx('cheer'); }
+      if (op.said < 2 && t > 3.0) { op.said = 2; announce('🎌 加賀鳶梯子乘', '加賀藩消防隊傳承的技藝，為跑者祈福', 2600); }
+      const cd = Math.ceil(OPEN_T - t);
+      if (cd >= 1 && cd <= OPEN_CD && cd !== op.lastCd) {
+        op.lastCd = cd;
+        announce(String(cd), cd === 3 ? '各就各位…' : cd === 2 ? '預備…' : '鳴槍！', 900);
+        playSfx('ka', 1); playSfx('warn');
+      }
+      if (t >= OPEN_T) beginRace();
+    }
+
     // ===== 14. Actions =====
     function triggerJump() {
       if (phase !== 'running') return;
@@ -2627,7 +2965,7 @@
 
     function setPlayUI() {
       const map = {
-        ready: ['bg-slate-400', '準備'], running: ['bg-emerald-400 animate-pulse', '跑步中'],
+        ready: ['bg-slate-400', '準備'], opening: ['bg-amber-400 animate-pulse', '開幕式'], running: ['bg-emerald-400 animate-pulse', '跑步中'],
         paused: ['bg-slate-400', '已暫停'], over: ['bg-rose-400', '結束'], finished: ['bg-amber-400', '完賽']
       };
       const m = map[phase];
@@ -2705,6 +3043,8 @@
 
     function resetGame() {
       clearList(obstacles); clearList(supplies); clearList(props);
+      if (opening && opening.cam) { camState.radiusGoal = opening.cam.r; camState.targetGoal.y = opening.cam.y; camState.thetaGoal = opening.cam.th; camState.phiGoal = opening.cam.ph; }
+      opening = null;
       score = 0; dodgedCount = 0; supplyCount = 0; currentLevel = 1; stageIdx = 0;
       distKm = 0; gameTime = 0; simTime = 0; lastKmSim = 0; lastKmInt = 0;
       ultraMode = false; finishSpawned = false; finishFx = null; finishScene = null; clearCeremony();
@@ -2739,10 +3079,26 @@
       ensureAudio();
       resetGame();
       startOverlay.classList.add('hidden');
+      phase = 'opening';
+      setPlayUI();
+      spawnOpeningShow(!openingSeen);
+      openingSeen = true;
+    }
+    function beginRace() {
+      if (phase !== 'opening') return;
       phase = 'running';
       setPlayUI();
+      if (opening && opening.cam) {
+        camState.radiusGoal = opening.cam.r; camState.targetGoal.y = opening.cam.y; camState.thetaGoal = opening.cam.th; camState.phiGoal = opening.cam.ph;
+        opening.cam = null;
+      }
       Music.start(0);
       announce('🏁 起跑！', '目標 42.195K · 加油 #517', 1800);
+      playSfx('don', 1); setTimeout(() => playSfx('cheer'), 120);
+      if (opening) { for (let i = 0; i < 4; i++) setTimeout(() => opening && launchFirework(opening, true), i * 160); }
+    }
+    function skipOpening() {
+      if (phase === 'opening' && opening && opening.t < OPEN_T - OPEN_CD) opening.t = OPEN_T - OPEN_CD - 0.05;
     }
 
     // ===== Player name & online leaderboard =====
@@ -3184,6 +3540,7 @@
         e.preventDefault();
         if (phase === 'ready') onStartClick();
         else if (phase === 'over') startRun();
+        else if (phase === 'opening') skipOpening();
         else triggerJump();
       } else if (k === 'ArrowDown' || k === 'KeyS') {
         e.preventDefault();
@@ -3587,7 +3944,7 @@
               d.g.position.y = Math.max(0, Math.sin(w * 2)) * 0.04;
             });
           }
-          if (pr.group.position.z < -18) { world.remove(pr.group); props.splice(i, 1); }
+          if (pr.group.position.z < (pr.group.userData.keepZ || -18)) { world.remove(pr.group); props.splice(i, 1); }
         }
 
         moveScenery(ds);
@@ -3605,9 +3962,10 @@
           mmTimer -= 0.08;
           if (mmTimer <= 0) { mmTimer = 0.24; drawMinimap(distKm); }
         }
-      } else if (phase === 'ready') {
+      } else if (phase === 'ready' || phase === 'opening') {
         clockTime += dt * 0.55;
       }
+      updateOpening(dt);
 
       // Victory run through the finish: keep running (slowing down) past the crowd, then show the result card
       if (phase === 'finished' && finishFx && finishFx.t < FINISH_COAST) {
