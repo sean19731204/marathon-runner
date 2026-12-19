@@ -373,7 +373,7 @@
     let animSpeed = 1.0;
 
     // ===== Records =====
-    const REC = { score: 'marathon_517_best', dist: 'marathon_517_best_dist', time: 'marathon_517_best_time' };
+    const REC = { score: 'kz2026_best', dist: 'kz2026_best_dist', time: 'kz2026_best_time' };   // 金澤賽道自己的個人紀錄
     function loadRec(key, def) {
       try { const v = parseFloat(localStorage.getItem(key)); return isNaN(v) ? def : v; } catch { return def; }
     }
@@ -1471,7 +1471,8 @@
     // ===== 10. Game State =====
     const SPAWN_Z = 14.5;
     const KZ_UNIT_KM = 0.012;            // 1 world unit = 12 m on the real Kanazawa map
-    const KM_PER_SEC = 4.6 * KZ_UNIT_KM; // 1.0x pace before level boost (full course ≈ 9–10 min)
+    const BASE_SPEED = 5.6;              // world units / s at 1.0x (full course ≈ 8 min at 1.0x)
+    const KM_PER_SEC = BASE_SPEED * KZ_UNIT_KM; // 1.0x pace before level boost
     const SIM_SCALE = 20;                // game seconds → race clock (≈ 3:30 marathon at 1.0x)
     const MARATHON = 42.195;
 
@@ -2067,17 +2068,28 @@
         localStorage.setItem(LOCAL_FINISH_KEY, JSON.stringify(m));
       } catch (e) { /* storage off */ }
     }
-    // Podium order = the leaderboard order (best score per runner, this course only); each entry keeps the look of that run
+    // Podium = this race's result placed among the other runners' best results on this course's leaderboard.
+    // The player's own older record is left out, so an old personal best can't put them on the podium.
     function buildRanking(d) {
-      if (d && Array.isArray(d.top) && d.myRank) {
-        const list = d.top.slice(0, 5).map((it) => ({ name: it.name, score: Number(it.score) || 0, finish: it.finish || '', look: it.look || null, me: it.name === playerName }));
-        return { list, rank: d.myRank, total: d.total, source: 'lb' };
+      const mine = { name: playerName, score: Math.floor(score), finish: fmtTime(lastFinishSim), look: Object.assign({}, currentLook), me: true };
+      let others, source = 'lb', total, rank;
+      if (d && Array.isArray(d.top)) {
+        others = d.top.filter((it) => it.name !== playerName)
+          .map((it) => ({ name: it.name, score: Number(it.score) || 0, finish: it.finish || '', look: it.look || null }));
+      } else {
+        source = 'local';
+        const m = loadLocalFinishes();
+        others = Object.keys(m).filter((k) => k !== playerName)
+          .map((k) => ({ name: k, score: m[k].score, finish: m[k].time ? fmtTime(m[k].time) : '', look: m[k].look || null }));
       }
-      const m = loadLocalFinishes();
-      const all = Object.keys(m).map((name) => ({ name, score: m[name].score, finish: m[name].time ? fmtTime(m[name].time) : '', look: m[name].look || null, me: name === playerName }));
-      all.sort((x, y) => y.score - x.score);
-      const rank = all.findIndex((x) => x.me) + 1 || 1;
-      return { list: all.slice(0, 5), rank, total: Math.max(1, all.length), source: 'local' };
+      const list = others.concat([mine]).sort((x, y) => y.score - x.score || (x.me ? -1 : y.me ? 1 : 0));
+      rank = list.indexOf(mine) + 1;
+      total = list.length;
+      // the list only holds the leaderboard's top 10: when this run sorts last, the server knows the real place
+      if (d && d.run && d.run.rank && rank === list.length && rank > 5) rank = Math.max(rank, d.run.rank);
+      if (d && d.run) total = Math.max(d.run.total || 0, total);
+      else if (d && !d.version && d.total) total = Math.max(d.total, total);
+      return { list: list.slice(0, 5), rank, total, source, oldServer: !!d && !d.version };
     }
     function nameTag(rank, name, line2, mine) {
       const c = document.createElement('canvas'); c.width = 512; c.height = 168;
@@ -2196,7 +2208,7 @@
     function startCeremony() {
       if (ceremony) return;
       pendingCeremony = null;
-      if (!podiumData) { saveLocalFinish(playerName, score, lastFinishSim, Object.assign({}, currentLook)); podiumData = buildRanking(null); }
+      if (!podiumData) { podiumData = buildRanking(null); saveLocalFinish(playerName, score, lastFinishSim, Object.assign({}, currentLook)); }
       const R = podiumData.rank, top = podiumData.list.slice(0, 5);
       const onPodium = R <= 5;
       const g = new THREE.Group(), people = new THREE.Group();
@@ -2303,9 +2315,9 @@
       renderer.render(scene, camera);
       frozen = true;
       const d = podiumData;
-      $('podium-rank').textContent = (['🥇 ', '🥈 ', '🥉 '][d.rank - 1] || '🏅 ') + '排行榜第 ' + d.rank + ' 名 / 共 ' + d.total + ' 人';
+      $('podium-rank').textContent = (['🥇 ', '🥈 ', '🥉 '][d.rank - 1] || '🏅 ') + '本場成績 第 ' + d.rank + ' 名 / 共 ' + d.total + ' 人';
       $('podium-detail').textContent = bibLabel() + playerName + ' · 完賽 ' + fmtTime(lastFinishSim) + ' · 分數 ' + Math.floor(score).toLocaleString()
-        + (d.source === 'local' ? ' · 排行榜未連線，依本機紀錄' : ' · 金澤賽道排行榜');
+        + (d.source === 'local' ? ' · 排行榜未連線，依本機紀錄' : d.oldServer ? ' · ⚠️ 排行榜程式 Code.gs 還是舊版' : ' · 與金澤賽道排行榜比較');
       $('podium-bar').classList.remove('hidden');
       btnJump.classList.add('invisible'); btnSlide.classList.add('invisible');
     }
@@ -3269,7 +3281,7 @@
       lastFinishSim = finishSim;
       podiumData = null; pendingCeremony = null;
       submitToLeaderboard('finish-lb', { finished: true, time: finishSim })
-        .then((d) => { saveLocalFinish(playerName, score, finishSim, Object.assign({}, currentLook)); podiumData = buildRanking(d); });
+        .then((d) => { podiumData = buildRanking(d); saveLocalFinish(playerName, score, finishSim, Object.assign({}, currentLook)); });
     }
 
     function resetGame() {
@@ -3427,6 +3439,7 @@
       });
       el.innerHTML = html;
       meta.textContent = data.myRank ? '你是第 ' + data.myRank + ' 名 / 共 ' + data.total + ' 人' : '共 ' + data.total + ' 人';
+      if (!data.version) el.innerHTML += '<div class="p-2 text-center text-amber-300 font-bold">⚠️ 排行榜程式（Code.gs）還是舊版，成績沒有分賽道。請更新 Code.gs 並部署「新版本」。</div>';
     }
     function submitToLeaderboard(elId, extra) {
       const el = $(elId), meta = $(elId + '-meta');
@@ -3982,7 +3995,7 @@
         boostCur += ((boostT > 0 ? boostMul : 1) - boostCur) * Math.min(1, dt * 4);
         const stumbleMul = stumbleT > 0 ? 0.4 + 0.6 * Math.pow(1 - stumbleT / STUMBLE_T, 1.5) : 1;
         const effectiveSpeed = animSpeed * difficultyBoost * slopeFactor * boostCur * stumbleMul;
-        const runWorldSpeed = 4.6 * effectiveSpeed;
+        const runWorldSpeed = BASE_SPEED * effectiveSpeed;
         const ds = dt * runWorldSpeed;
 
         clockTime += dt * effectiveSpeed;
@@ -4210,7 +4223,7 @@
       if (phase === 'finished' && finishFx && finishFx.t < FINISH_COAST) {
         finishFx.t += dt;
         const v = Math.max(0, 1 - finishFx.t / FINISH_COAST);
-        const ds = dt * 4.6 * animSpeed * (0.3 + 0.7 * v);
+        const ds = dt * BASE_SPEED * animSpeed * (0.3 + 0.7 * v);
         clockTime += dt * animSpeed * (0.45 + 0.55 * v);
         distKm += ds * KZ_UNIT_KM;
         props.forEach((pr) => { pr.group.position.z -= ds; });
