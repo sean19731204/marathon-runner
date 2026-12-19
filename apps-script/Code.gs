@@ -9,13 +9,15 @@
  * 想先看到試算表，可在編輯器選擇函式 setup 按「執行」，網址會印在執行紀錄裡。
  */
 
-const SHEET_NAME = '成績';
-const HEADERS = ['時間戳記', '姓名', '分數', '距離(K)', '比賽時間(秒)', '比賽時間', '完賽'];
+// 經典賽道與金澤賽道分開排名；舊的「成績」工作表保留當備份，不再讀取
+const SHEET_NAME = '成績（分賽道）';
+const HEADERS = ['時間戳記', '姓名', '分數', '距離(K)', '比賽時間(秒)', '比賽時間', '完賽', '賽道', '造型'];
+const COURSES = ['classic', 'kanazawa'];
 const NAME_MAX = 12;
 
 function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'top') {
-    return json_(getTop({ name: e.parameter.name || '' }));
+    return json_(getTop({ name: e.parameter.name || '', course: e.parameter.course || '' }));
   }
   // ?course=kanazawa → 金澤賽道版
   const kanazawa = e && e.parameter && e.parameter.course === 'kanazawa';
@@ -57,29 +59,36 @@ function submitScore(rec) {
   const dist = Math.max(0, Math.min(1000, Number(rec.dist) || 0));
   const time = Math.max(0, Math.min(360000, Math.floor(Number(rec.time) || 0)));
   const finished = rec.finished ? '是' : '';
+  const course = cleanCourse_(rec.course);
+  const look = cleanLook_(rec.look);
 
   const lock = LockService.getScriptLock();
   lock.waitLock(10000);
   try {
-    getSheet_().appendRow([new Date(), name, score, Math.round(dist * 100) / 100, time, fmtTime_(time), finished]);
+    getSheet_().appendRow([new Date(), name, score, Math.round(dist * 100) / 100, time, fmtTime_(time), finished, course, look]);
   } finally {
     lock.releaseLock();
   }
-  return getTop({ name: name });
+  return getTop({ name: name, course: course });
 }
 
-/** 每人取最佳一次（依分數），排出前 10 名 */
+/** 每人取最佳一次（依分數），排出前 10 名；只算同一條賽道 */
 function getTop(opts) {
+  const course = cleanCourse_(opts && opts.course);
   const sheet = getSheet_();
   const n = sheet.getLastRow() - 1;
   const best = {};
   if (n > 0) {
     const rows = sheet.getRange(2, 1, n, HEADERS.length).getValues();
     rows.forEach(function (r) {
+      if ((r[7] || 'classic') !== course) return;
       const name = String(r[1]);
-      const item = { name: name, score: Number(r[2]) || 0, dist: Number(r[3]) || 0, time: Number(r[4]) || 0, finished: r[6] === '是' };
+      const item = { name: name, score: Number(r[2]) || 0, dist: Number(r[3]) || 0, time: Number(r[4]) || 0, finished: r[6] === '是', look: String(r[8] || '') };
       const cur = best[name];
-      if (!cur || item.score > cur.score || (item.score === cur.score && item.dist > cur.dist)) best[name] = item;
+      if (!cur || item.score > cur.score || (item.score === cur.score && item.dist > cur.dist)) {
+        if (cur && cur.bestFinish) item.bestFinish = cur.bestFinish;
+        best[name] = item;
+      }
       // 完賽時間另外記最佳（最短）
       if (item.finished) {
         const b = best[name];
@@ -94,11 +103,18 @@ function getTop(opts) {
   list.forEach(function (it, i) { if (it.name === me) myRank = i + 1; });
   return {
     ok: true,
+    course: course,
     total: list.length,
     myRank: myRank,
     top: list.slice(0, 10).map(function (it, i) {
-      return { rank: i + 1, name: it.name, score: it.score, dist: it.dist, finish: it.bestFinish ? fmtTime_(it.bestFinish) : '' };
-    })
+      return { rank: i + 1, name: it.name, score: it.score, dist: it.dist, finish: it.bestFinish ? fmtTime_(it.bestFinish) : '',
+        look: parseLook_(it.look) };   // 得名那一次（最高分）的造型
+    }),
+    // 頒獎台用：每人最佳完賽時間（快到慢）
+    finishers: list.filter(function (it) { return it.bestFinish; })
+      .sort(function (a, b) { return a.bestFinish - b.bestFinish; })
+      .slice(0, 200)
+      .map(function (it) { return { name: it.name, time: it.bestFinish }; })
   };
 }
 
@@ -120,7 +136,37 @@ function getSpreadsheet_() {
 
 function getSheet_() {
   const ss = getSpreadsheet_();
-  return ss.getSheetByName(SHEET_NAME) || ss.getSheets()[0];
+  let sh = ss.getSheetByName(SHEET_NAME);
+  if (!sh) {                      // 第一次：建立新的分賽道工作表（等於排行榜從零開始）
+    sh = ss.insertSheet(SHEET_NAME, 0);
+    sh.appendRow(HEADERS);
+    sh.setFrozenRows(1);
+    sh.getRange(1, 1, 1, HEADERS.length).setFontWeight('bold');
+  }
+  return sh;
+}
+
+function cleanCourse_(c) {
+  return COURSES.indexOf(String(c || '')) >= 0 ? String(c) : 'classic';
+}
+
+/** 只留下造型需要的欄位，避免存入奇怪的資料 */
+function cleanLook_(raw) {
+  let o = raw;
+  if (typeof o === 'string') { try { o = JSON.parse(o); } catch (e) { o = null; } }
+  if (!o || typeof o !== 'object') return '';
+  const out = {};
+  const color = /^#[0-9a-fA-F]{6}$/, word = /^[a-z]{1,12}$/;
+  ['skin', 'hairColor', 'shorts', 'shoes'].forEach(function (k) { if (color.test(String(o[k] || ''))) out[k] = String(o[k]); });
+  ['hair', 'hat', 'glasses', 'outfit'].forEach(function (k) { if (word.test(String(o[k] || ''))) out[k] = String(o[k]); });
+  if (o.gender === 'f' || o.gender === 'm') out.gender = o.gender;
+  const bib = String(o.bib || '').replace(/[^0-9]/g, '').slice(0, 5);
+  if (bib) out.bib = bib;
+  return JSON.stringify(out);
+}
+
+function parseLook_(s) {
+  try { return s ? JSON.parse(s) : null; } catch (e) { return null; }
 }
 
 function cleanName_(s) {

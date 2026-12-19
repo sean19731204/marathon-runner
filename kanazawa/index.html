@@ -279,6 +279,28 @@
       </div>
     </div>
 
+    <!-- Award ceremony freeze-frame: photo / end -->
+    <div id="podium-bar" class="hidden absolute inset-x-0 bottom-0 z-30 p-3 sm:p-4 flex flex-col items-center gap-2 pointer-events-none">
+      <div class="pointer-events-auto rounded-2xl bg-slate-900/85 border border-amber-400/60 px-4 py-2 text-center shadow-xl max-w-md">
+        <div id="podium-rank" class="text-xl sm:text-2xl font-black text-amber-300">第 1 名</div>
+        <div id="podium-detail" class="text-[11px] sm:text-xs text-slate-200"></div>
+      </div>
+      <div class="pointer-events-auto grid grid-cols-2 gap-2 w-full max-w-sm">
+        <button id="btn-photo" class="py-3 rounded-xl bg-gradient-to-b from-sky-400 to-blue-600 text-white font-black text-base shadow-lg">📸 拍照</button>
+        <button id="btn-podium-end" class="py-3 rounded-xl bg-gradient-to-b from-emerald-400 to-emerald-600 text-slate-950 font-black text-base shadow-lg">🏁 結束</button>
+      </div>
+    </div>
+    <div id="photo-flash" class="hidden absolute inset-0 z-40 bg-white pointer-events-none"></div>
+    <div id="photo-overlay" class="hidden absolute inset-0 z-40 bg-slate-950/85 flex flex-col items-center justify-center p-4 gap-3">
+      <img id="photo-img" alt="頒獎台照片" class="max-w-full max-h-[70%] rounded-xl border-4 border-white shadow-2xl" />
+      <p class="text-xs text-slate-300">手機可長按照片儲存到相簿</p>
+      <div class="grid grid-cols-3 gap-2 w-full max-w-sm">
+        <a id="photo-save" href="#" download="kanazawa-marathon-podium.png" class="py-2.5 rounded-xl bg-sky-500 text-white font-black text-sm text-center">💾 下載</a>
+        <button id="photo-share" class="py-2.5 rounded-xl bg-amber-400 text-slate-950 font-black text-sm">📤 分享</button>
+        <button id="photo-close" class="py-2.5 rounded-xl bg-slate-700 text-white font-black text-sm">關閉</button>
+      </div>
+    </div>
+
     <!-- Finish Overlay -->
     <div id="finish-overlay" class="hidden absolute inset-0 z-30 bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4">
       <div class="bg-gradient-to-b from-amber-500/20 to-slate-900 bg-slate-900 border border-amber-400/50 rounded-2xl p-5 max-w-sm w-full max-h-full overflow-y-auto text-center shadow-2xl">
@@ -301,8 +323,7 @@
           <div class="flex items-center justify-between mb-1.5"><span class="text-sm font-black text-white">🏆 排行榜前 10 名</span><span id="finish-lb-meta" class="text-[11px] text-slate-400"></span></div>
           <div id="finish-lb" class="rounded-xl border border-slate-700/70 bg-slate-800/60 overflow-hidden text-xs"></div>
         </div>
-        <div class="grid grid-cols-2 gap-2">
-          <button id="btn-ultra" class="py-3 rounded-xl bg-gradient-to-b from-fuchsia-500 to-purple-600 text-white font-black text-sm shadow-lg">🔥 繼續跑超馬</button>
+        <div class="grid grid-cols-1 gap-2">
           <button id="btn-finish-restart" class="py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-sm shadow-lg">🔄 再跑一次</button>
         </div>
         <button id="btn-finish-dress" class="mt-2 w-full py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-bold text-xs">👕 變更服裝</button>
@@ -326,7 +347,6 @@
     const btnSlide = $('btn-slide');
     const btnStart = $('btn-start');
     const btnRestart = $('btn-restart');
-    const btnUltra = $('btn-ultra');
     const btnFinishRestart = $('btn-finish-restart');
     const startOverlay = $('start-overlay');
     const gameoverOverlay = $('gameover-overlay');
@@ -2034,25 +2054,49 @@
       });
       return m;
     }
-    function buildFinisher(shirt, medalMat, rank) {
-      const f = new THREE.Group();
-      const shirtMat = regMat(new THREE.MeshStandardMaterial({ color: shirt, roughness: 0.6 }));
-      [-1, 1].forEach((sd) => gMesh(f, new THREE.CylinderGeometry(0.08, 0.07, 0.62, 8), skinMat, sd * 0.12, 0.31, 0));
-      gMesh(f, new THREE.CylinderGeometry(0.22, 0.2, 0.2, 12), taikoHair, 0, 0.66, 0);
-      gMesh(f, new THREE.CylinderGeometry(0.2, 0.23, 0.5, 12), shirtMat, 0, 1.0, 0);
-      gMesh(f, new THREE.SphereGeometry(0.2, 14, 12), skinMat, 0, 1.45, 0);
-      gMesh(f, new THREE.SphereGeometry(0.21, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.45), shirtMat, 0, 1.48, 0);
-      const arms = [-1, 1].map((sd) => {
-        const a = new THREE.Group(); a.position.set(sd * 0.27, 1.2, 0); f.add(a);
-        gMesh(a, new THREE.CylinderGeometry(0.05, 0.06, 0.42, 8), skinMat, 0, -0.21, 0);
-        return a;
-      });
-      const medal = buildMedal(medalMat, null); medal.scale.setScalar(0.8); medal.position.set(0, 0.95, 0.24); f.add(medal);
-      f.userData.arms = arms;
-      f.userData.rank = rank;
-      f.scale.setScalar(1.3);
-      const tr = buildTrophy(rank); tr.position.set(0, 0.72, 0.42); f.add(tr);
-      return f;
+    // ---- Podium order from the leaderboard: everyone's best finish time, with this race's time for the player ----
+    const SLOT_X = [0, -1.45, 1.45, -2.8, 2.8], SLOT_H = [PODIUM_H, 0.55, 0.4, 0.12, 0.12];
+    const NPC_OUTFITS = ['green', 'red', 'yellow', 'pink', 'black'];
+    const LOCAL_FINISH_KEY = 'kz_lb_local';
+    let podiumData = null, pendingCeremony = null, frozen = false;
+    function loadLocalFinishes() { try { return JSON.parse(localStorage.getItem(LOCAL_FINISH_KEY) || '{}') || {}; } catch (e) { return {}; } }
+    function saveLocalFinish(name, sc, time, look) {         // this device's own little leaderboard (offline fallback)
+      try {
+        const m = loadLocalFinishes();
+        if (!m[name] || sc > m[name].score) m[name] = { score: Math.floor(sc), time: Math.floor(time), look };
+        localStorage.setItem(LOCAL_FINISH_KEY, JSON.stringify(m));
+      } catch (e) { /* storage off */ }
+    }
+    // Podium order = the leaderboard order (best score per runner, this course only); each entry keeps the look of that run
+    function buildRanking(d) {
+      if (d && Array.isArray(d.top) && d.myRank) {
+        const list = d.top.slice(0, 5).map((it) => ({ name: it.name, score: Number(it.score) || 0, finish: it.finish || '', look: it.look || null, me: it.name === playerName }));
+        return { list, rank: d.myRank, total: d.total, source: 'lb' };
+      }
+      const m = loadLocalFinishes();
+      const all = Object.keys(m).map((name) => ({ name, score: m[name].score, finish: m[name].time ? fmtTime(m[name].time) : '', look: m[name].look || null, me: name === playerName }));
+      all.sort((x, y) => y.score - x.score);
+      const rank = all.findIndex((x) => x.me) + 1 || 1;
+      return { list: all.slice(0, 5), rank, total: Math.max(1, all.length), source: 'local' };
+    }
+    function nameTag(rank, name, line2, mine) {
+      const c = document.createElement('canvas'); c.width = 512; c.height = 168;
+      const x = c.getContext('2d');
+      const medal = ['🥇', '🥈', '🥉'][rank - 1] || '';
+      x.fillStyle = mine ? 'rgba(16,185,129,0.92)' : 'rgba(15,23,42,0.85)';
+      x.strokeStyle = mine ? '#fef08a' : (rank <= 3 ? '#facc15' : '#94a3b8'); x.lineWidth = 8;
+      x.beginPath(); x.roundRect ? x.roundRect(6, 6, 500, 156, 30) : x.rect(6, 6, 500, 156); x.fill(); x.stroke();
+      x.fillStyle = '#ffffff'; x.textAlign = 'center'; x.textBaseline = 'middle';
+      let fs = 60; const label = medal + ' ' + rank + '  ' + name;
+      do { x.font = '900 ' + fs + 'px "Noto Sans TC", sans-serif'; fs -= 4; } while (x.measureText(label).width > 470 && fs > 26);
+      x.fillText(label, 256, 62);
+      x.font = '800 44px ui-monospace, Menlo, monospace'; x.fillStyle = mine ? '#ecfeff' : '#fde68a';
+      fs = 44;
+      do { x.font = '800 ' + fs + 'px ui-monospace, Menlo, monospace'; fs -= 3; } while (x.measureText(line2).width > 480 && fs > 22);
+      x.fillText(line2, 256, 128);
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: false, transparent: true }));
+      sp.scale.set(1.35, 0.44, 1); sp.renderOrder = 20;
+      return sp;
     }
     // Trophies for the top three, after the real Kanazawa Marathon 2026 ones:
     // men = armoured horse head with a flame mane (gold / gunmetal / copper), women = twisted glass vase (pink / purple / yellow)
@@ -2110,47 +2154,113 @@
       t.scale.setScalar(1.25);
       return t;
     }
-    function buildTrophy(rank) { return (currentLook && currentLook.gender === 'f') ? buildVaseTrophy(rank) : buildHorseTrophy(rank); }
+    function buildTrophy(rank, gender) { return (gender || (currentLook && currentLook.gender)) === 'f' ? buildVaseTrophy(rank) : buildHorseTrophy(rank); }
+    function cloneMatDeep(m) {
+      const n = m.clone();
+      if (m.map && m.map.image && m.map.image.getContext && m.map === bibMat.map) {   // the bib carries a name: give the copy its own canvas
+        const c = document.createElement('canvas'); c.width = m.map.image.width; c.height = m.map.image.height;
+        c.getContext('2d').drawImage(m.map.image, 0, 0);
+        n.map = new THREE.CanvasTexture(c); n.map.encoding = m.map.encoding;
+      }
+      return n;
+    }
+    function lookForName(name, i) {         // no saved look (old record / offline): a stable variation from the name
+      let h = 0; for (const ch of String(name)) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+      const pick = (arr) => arr[h++ % arr.length];
+      return Object.assign({}, LOOK_DEFAULT, { outfit: NPC_OUTFITS[i % NPC_OUTFITS.length], hair: pick(['short', 'spiky', 'ponytail', 'bun']), hat: pick(['white', 'black', 'band', 'none']),
+        hairColor: pick(['#1e293b', '#6b3f1f', '#e5b84b']), shoes: pick(['#22c55e', '#f97316', '#3b82f6', '#ec4899']), bib: String(100 + (h % 899)) });
+    }
+    // Snapshot the player model in another runner's look, standing with both arms up
+    function snapshotRunner(look, name) {
+      const mine = currentLook, vis = runner.visible;
+      applyLook(look); paintBibName(name);
+      hipGroup.position.y = 0.92; torsoGroup.rotation.set(-0.05, 0, 0); headGroup.rotation.set(-0.1, 0, 0);
+      rightArm.shoulder.rotation.set(-2.9, 0, -0.5); rightArm.elbow.rotation.set(-0.15, 0, 0);
+      leftArm.shoulder.rotation.set(-2.9, 0, 0.5); leftArm.elbow.rotation.set(-0.15, 0, 0);
+      [rightLeg, leftLeg].forEach((l) => { l.hip.rotation.set(0, 0, 0); l.knee.rotation.set(0.05, 0, 0); });
+      runner.visible = true;
+      const c = runner.clone(true);
+      c.traverse((o) => { if (o.isMesh) o.material = Array.isArray(o.material) ? o.material.map(cloneMatDeep) : cloneMatDeep(o.material); });
+      c.position.set(0, 0, 0); c.rotation.set(0, 0, 0);
+      applyLook(mine); paintBibName(playerName);
+      runner.visible = vis;
+      return c;
+    }
     let ceremony = null;
+    function requestCeremony() {
+      if (ceremony || pendingCeremony) return;
+      if (podiumData) { startCeremony(); return; }
+      pendingCeremony = { t: 0 };
+      announce('⏳ 統計名次中…', '依金澤賽道排行榜排頒獎台', 3000);
+    }
     function startCeremony() {
       if (ceremony) return;
+      pendingCeremony = null;
+      if (!podiumData) { saveLocalFinish(playerName, score, lastFinishSim, Object.assign({}, currentLook)); podiumData = buildRanking(null); }
+      const R = podiumData.rank, top = podiumData.list.slice(0, 5);
+      const onPodium = R <= 5;
       const g = new THREE.Group(), people = new THREE.Group();
-      const steps = [[0, PODIUM_H, 1, '#ca8a04'], [-1.45, 0.55, 2, '#64748b'], [1.45, 0.4, 3, '#b45309']];
-      steps.forEach(([x, h, n, col]) => {
-        const b = new THREE.Mesh(new THREE.BoxGeometry(1.4, h, 1.2), [podiumSide, podiumSide, podiumTop, podiumSide, podiumFront(n, col), podiumSide]);
-        b.position.set(x, h / 2, 0); b.castShadow = true; b.receiveShadow = true; g.add(b);
+      // the player's slot sits on the runner (origin); off the podium, the podium stands behind the runner
+      const offX = onPodium ? -SLOT_X[R - 1] : 0, offZ = onPodium ? 0 : -3.4;
+      g.position.set(offX, 0, offZ); people.position.set(offX, 0, offZ);
+      const cols = ['#ca8a04', '#64748b', '#b45309', '#475569', '#475569'];
+      SLOT_H.forEach((h, i) => {
+        const w = i < 3 ? 1.4 : 1.1;
+        const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, 1.2), [podiumSide, podiumSide, podiumTop, podiumSide, podiumFront(i + 1, cols[i]), podiumSide]);
+        b.position.set(SLOT_X[i], h / 2, 0); b.castShadow = true; b.receiveShadow = true; g.add(b);
       });
       const board = signBoard(['\u91d1\u6ca2\u30de\u30e9\u30bd\u30f3 2026  \u8868\u5f70\u5f0f'], { bg: '#1d4ed8', fg: '#ffffff', border: '#facc15', w: 1024, h: 160 }, 4.6, 0.72, 2.1);
       board.position.set(0, 0, -2.3); g.add(board);
-      const npcs = [buildFinisher('#16a34a', medalSilverMat, 1), buildFinisher('#7c3aed', bronzeMat, 2)];
-      npcs[0].position.x = -1.45; npcs[1].position.x = 1.45;
-      npcs.forEach((n) => people.add(n));
+      const medalFor = (i) => [goldMat, medalSilverMat, bronzeMat][i] || goldMat;
+      const npcs = [], tags = [];
+      const tagLine = (it) => it.score.toLocaleString() + ' 分' + (it.finish ? ' · ' + it.finish : '');
+      top.forEach((it, i) => {
+        const me = it.me && R === i + 1;
+        const tagY = SLOT_H[i] + (me ? (i < 3 ? 3.55 : 2.55) : 2.55);
+        const tag = nameTag(i + 1, it.name, tagLine(it), me);
+        tag.position.set(SLOT_X[i], tagY, 0.2); tag.visible = false;
+        people.add(tag); tags.push(tag);
+        if (me) return;
+        const look = Object.assign({}, LOOK_DEFAULT, it.look || lookForName(it.name, i));
+        const n = snapshotRunner(look, it.name);
+        const medal = buildMedal(medalFor(i), null); medal.scale.setScalar(0.9); medal.position.set(0, 1.28, 0.3); n.add(medal);
+        if (i < 3) { const tr = buildTrophy(i, look.gender); tr.position.set(0, 2.25, 0.12); tr.scale.setScalar(1.6); n.add(tr); }
+        n.position.x = SLOT_X[i]; n.userData.h = SLOT_H[i];
+        people.add(n); npcs.push(n);
+      });
+      if (!onPodium) {                                     // the player's own tag, in front of the podium
+        const tag = nameTag(R, playerName, Math.floor(score).toLocaleString() + ' 分 · ' + fmtTime(lastFinishSim), true);
+        tag.visible = false;
+        tag.position.set(-offX, 2.5, 0.2 - offZ);
+        people.add(tag); tags.push(tag);
+      }
       g.scale.y = 0.001;
       world.add(g); world.add(people);
       const medal = buildMedal(goldMat, medalFaceMat);
       medal.position.set(0, 2.6, 0.44); medal.visible = false;
       torsoGroup.add(medal);
-      const trophy = buildTrophy(0); trophy.position.set(0, 2.3, 0.12); trophy.scale.setScalar(0.001); trophy.visible = false; runner.add(trophy);
-      ceremony = { g, people, npcs, medal, trophy, t: 0, landed: false, raised: false, shown: false,
-        cam: { r: camState.radiusGoal, y: camState.targetGoal.y } };
-      camState.radiusGoal = Math.min(camState.radiusGoal, 5.6);   // move in for the ceremony
-      camState.targetGoal.y = 1.9;
-      announce('\ud83c\udfc6 \u9812\u734e\u5178\u79ae', bibLabel() + playerName + ' \u767b\u4e0a\u9812\u734e\u53f0\uff01', 1600);
+      let trophy = null;
+      if (R <= 3) { trophy = buildTrophy(R - 1, currentLook.gender); trophy.position.set(0, 2.3, 0.12); trophy.scale.setScalar(0.001); trophy.visible = false; runner.add(trophy); }
+      ceremony = { g, people, npcs, tags, medal, trophy, R, myH: onPodium ? SLOT_H[R - 1] : 0, t: 0, landed: false, raised: false, shown: false,
+        cam: { r: camState.radiusGoal, th: camState.thetaGoal, ph: camState.phiGoal, tg: camState.targetGoal.clone() } };
+      const portrait = container.clientWidth < container.clientHeight;
+      camState.radiusGoal = portrait ? 17.5 : 8.4;
+      camState.thetaGoal = 0.28; camState.phiGoal = 1.3;
+      camState.targetGoal.set(offX, 1.75, onPodium ? 0.2 : -1.2);
+      announce('\ud83c\udfc6 \u9812\u734e\u5178\u79ae', bibLabel() + playerName + ' · 第 ' + R + ' 名（共 ' + podiumData.total + ' 人完賽）', 2200);
       playSfx('levelup');
     }
     function updateCeremony(dt) {
       const c = ceremony;
+      if (c.shown) return;
       c.t += dt;
       const e = 1 - Math.pow(1 - Math.min(1, c.t / 0.8), 3);     // podium rises
       c.g.scale.y = Math.max(0.001, e);
-      runner.position.y = PODIUM_H * e;
-      shadowDisc.position.y = 0.02 + PODIUM_H * e;
-      c.npcs.forEach((n, i) => {
-        n.position.y = (i === 0 ? 0.55 : 0.4) * e;
-        const w = c.t * 5 + i * 1.7;                                  // the other finishers wave
-        n.userData.arms[i].rotation.z = (i ? 1 : -1) * (2.4 + Math.sin(w) * 0.35);
-      });
-      if (c.t > 1.0) {                                                // the medal comes down and is hung around the neck
+      runner.position.y = c.myH * e;
+      shadowDisc.position.y = 0.02 + c.myH * e;
+      c.npcs.forEach((n) => { n.position.y = n.userData.h * e; });
+      if (c.t > 0.8) c.tags.forEach((tg) => { tg.visible = true; });
+      if (c.t > 1.0) {                                                // the finisher medal comes down and is hung around the neck
         c.medal.visible = true;
         const m = Math.min(1, (c.t - 1.0) / 1.2), me = 1 - Math.pow(1 - m, 2);
         c.medal.position.y = 2.6 + (0.2 - 2.6) * me;
@@ -2163,7 +2273,7 @@
         }
         if (c.landed) c.medal.rotation.z = Math.sin(c.t * 3) * 0.08;
       }
-      if (c.t > 2.6) {                                                // then the winner's trophy, held up high
+      if (c.trophy && c.t > 2.6) {                                     // top three hold their trophy up high
         c.trophy.visible = true;
         const k = Math.min(1, (c.t - 2.6) / 0.6), ke = 1 - Math.pow(1 - k, 3);
         c.trophy.scale.setScalar(2.0 * Math.max(0.001, ke));
@@ -2172,29 +2282,111 @@
         if (k >= 1 && !c.raised) {
           c.raised = true;
           playSfx('levelup'); setTimeout(() => playSfx('cheer'), 200);
-          announce('🏆 優勝獎座', (currentLook && currentLook.gender === 'f' ? '扭轉玻璃花瓶獎座' : '盔甲馬頭獎座') + ' · 總合第 1 名', 1800);
+          announce('🏆 第 ' + c.R + ' 名獎座', (currentLook && currentLook.gender === 'f' ? '扭轉玻璃花瓶獎座' : '盔甲馬頭獎座'), 1800);
         }
       }
-      if (c.t > CEREMONY_T && !c.shown) { c.shown = true; finishOverlay.classList.remove('hidden'); }
+      if (c.t > CEREMONY_T) freezeCeremony();
+    }
+    // Freeze-frame: hold the podium picture, offer 拍照 / 結束
+    function freezeCeremony() {
+      const c = ceremony;
+      if (!c || c.shown) return;
+      c.shown = true;
+      c.g.scale.y = 1;
+      runner.position.y = c.myH; shadowDisc.position.y = 0.02 + c.myH;
+      c.npcs.forEach((n) => { n.position.y = n.userData.h; });
+      c.tags.forEach((tg) => { tg.visible = true; });
+      c.medal.visible = true; c.medal.position.y = 0.2; c.medal.rotation.set(0, 0, 0);
+      if (c.trophy) { c.trophy.visible = true; c.trophy.scale.setScalar(2.0); c.trophy.position.y = 2.3; }
+      camState.theta = camState.thetaGoal; camState.phi = camState.phiGoal; camState.radius = camState.radiusGoal;
+      camState.target.copy(camState.targetGoal); updateCameraImmediate();
+      renderer.render(scene, camera);
+      frozen = true;
+      const d = podiumData;
+      $('podium-rank').textContent = (['🥇 ', '🥈 ', '🥉 '][d.rank - 1] || '🏅 ') + '排行榜第 ' + d.rank + ' 名 / 共 ' + d.total + ' 人';
+      $('podium-detail').textContent = bibLabel() + playerName + ' · 完賽 ' + fmtTime(lastFinishSim) + ' · 分數 ' + Math.floor(score).toLocaleString()
+        + (d.source === 'local' ? ' · 排行榜未連線，依本機紀錄' : ' · 金澤賽道排行榜');
+      $('podium-bar').classList.remove('hidden');
+      btnJump.classList.add('invisible'); btnSlide.classList.add('invisible');
     }
     function clearCeremony() {
+      frozen = false;
+      pendingCeremony = null;
+      $('podium-bar').classList.add('hidden');
+      $('photo-overlay').classList.add('hidden');
+      btnJump.classList.remove('invisible'); btnSlide.classList.remove('invisible');
       if (ceremony) {
         world.remove(ceremony.g); world.remove(ceremony.people);
-        torsoGroup.remove(ceremony.medal); runner.remove(ceremony.trophy);
-        camState.radiusGoal = ceremony.cam.r; camState.targetGoal.y = ceremony.cam.y;
+        torsoGroup.remove(ceremony.medal); if (ceremony.trophy) runner.remove(ceremony.trophy);
+        camState.radiusGoal = ceremony.cam.r; camState.thetaGoal = ceremony.cam.th; camState.phiGoal = ceremony.cam.ph;
+        camState.targetGoal.copy(ceremony.cam.tg);
         ceremony = null;
       }
       runner.position.y = 0;
       shadowDisc.position.y = 0.02;
     }
+    // 📸 photo of the frozen podium, with a caption strip
+    let photoUrl = '';
+    function takePhoto() {
+      if (!ceremony) return;
+      renderer.render(scene, camera);
+      const src = renderer.domElement, w = src.width, h = src.height;
+      const strip = Math.round(Math.max(64, h * 0.14));
+      const c = document.createElement('canvas'); c.width = w; c.height = h + strip;
+      const x = c.getContext('2d');
+      x.drawImage(src, 0, 0);
+      const gr = x.createLinearGradient(0, h, 0, h + strip);
+      gr.addColorStop(0, '#1e3a8a'); gr.addColorStop(1, '#0f172a');
+      x.fillStyle = gr; x.fillRect(0, h, w, strip);
+      x.fillStyle = '#facc15'; x.fillRect(0, h, w, Math.max(3, strip * 0.05));
+      const d = podiumData;
+      x.textAlign = 'center'; x.textBaseline = 'middle';
+      x.fillStyle = '#ffffff'; x.font = '900 ' + Math.round(strip * 0.34) + 'px "Noto Sans TC", sans-serif';
+      x.fillText('金沢マラソン 2026 表彰式 · 第 ' + d.rank + ' 名', w / 2, h + strip * 0.38);
+      x.fillStyle = '#fde68a'; x.font = '700 ' + Math.round(strip * 0.24) + 'px "Noto Sans TC", sans-serif';
+      x.fillText(bibLabel() + playerName + ' · 42.195K · ' + fmtTime(lastFinishSim), w / 2, h + strip * 0.74);
+      photoUrl = c.toDataURL('image/png');
+      const flash = $('photo-flash');
+      flash.style.transition = 'none'; flash.style.opacity = '1'; flash.classList.remove('hidden');
+      requestAnimationFrame(() => { flash.style.transition = 'opacity 0.5s'; flash.style.opacity = '0'; });
+      setTimeout(() => flash.classList.add('hidden'), 550);
+      playSfx('ka', 1); playSfx('dodge');
+      $('photo-img').src = photoUrl;
+      $('photo-save').href = photoUrl;
+      $('photo-save').download = 'kanazawa-marathon-podium-' + d.rank + '.png';
+      $('photo-share').classList.toggle('hidden', !(navigator.canShare && navigator.share));
+      setTimeout(() => $('photo-overlay').classList.remove('hidden'), 350);
+    }
+    async function sharePhoto() {
+      try {
+        const blob = await (await fetch(photoUrl)).blob();
+        const file = new File([blob], 'kanazawa-marathon-podium.png', { type: 'image/png' });
+        if (navigator.canShare && navigator.canShare({ files: [file] })) await navigator.share({ files: [file], title: '金澤馬拉松 頒獎台' });
+        else showBonusPopup('這個瀏覽器不支援分享，請用下載或長按儲存', 'bg-slate-700/90 text-white');
+      } catch (e) { /* share cancelled */ }
+    }
+    function backToStart() {
+      clearCeremony();
+      Music.stop();
+      resetGame();
+      phase = 'ready';
+      setPlayUI();
+      startOverlay.classList.remove('hidden');
+      updateLookRow();
+    }
     // tap during the victory run / ceremony to move on faster
     container.addEventListener('pointerdown', () => { if (phase === 'opening') skipOpening(); });
     container.addEventListener('pointerdown', () => {
       if (phase !== 'finished' || !finishFx || (ceremony && ceremony.shown)) return;
-      if (!ceremony) { finishFx.t = FINISH_COAST; startCeremony(); ceremony.t = 2.25; }
-      else if (ceremony.t < 2.25) ceremony.t = 2.25;
+      if (!ceremony) {
+        if (pendingCeremony) return;
+        finishFx.t = FINISH_COAST; requestCeremony();
+        if (ceremony) ceremony.t = 2.25;
+        return;
+      }
+      if (ceremony.t < 2.25) ceremony.t = 2.25;
       else if (ceremony.t < 3.25) ceremony.t = 3.25;
-      else ceremony.t = CEREMONY_T + 0.01;
+      else freezeCeremony();
     });
 
     function startFinishCelebration(finishSim) {
@@ -2216,6 +2408,7 @@
     }
 
     function updateFinishScene(dt) {
+      if (pendingCeremony) { pendingCeremony.t += dt; if (podiumData || pendingCeremony.t > 6) startCeremony(); }
       if (ceremony) updateCeremony(dt);
       if (finishScene && finishScene.group.parent) {
         finishScene.t += dt;
@@ -3074,26 +3267,9 @@
       $('finish-medal-count').textContent = '\ud83c\udfc5 \u9019\u662f\u4f60\u7684\u7b2c ' + medals + ' \u9762\u91d1\u6fa4\u5b8c\u8cfd\u734e\u724c';
       startFinishCelebration(finishSim);   // break the tape, crowd + confetti; the result card shows after the victory run
       lastFinishSim = finishSim;
-      submitToLeaderboard('finish-lb', { finished: true, time: finishSim });
-    }
-
-    function continueUltra() {
-      ultraMode = true;
-      finishFx = null;
-      clearCeremony();
-      if (finishScene) {                     // leave the stadium: back to the real streets
-        const i = props.findIndex((pr) => pr.group === finishScene.group);
-        if (i >= 0) props.splice(i, 1);
-        world.remove(finishScene.group);
-        finishScene = null;
-      }
-      finishOverlay.classList.add('hidden');
-      phase = 'running';
-      setPlayUI();
-      nextHillKm = distKm + 1.2;
-      ultraHits = 0;
-      announce('🔥 超馬模式', '沒有終點 · 撞到 ' + ULTRA_LIVES + ' 次就結束！', 2200);
-      Music.start(7);
+      podiumData = null; pendingCeremony = null;
+      submitToLeaderboard('finish-lb', { finished: true, time: finishSim })
+        .then((d) => { saveLocalFinish(playerName, score, finishSim, Object.assign({}, currentLook)); podiumData = buildRanking(d); });
     }
 
     function resetGame() {
@@ -3159,7 +3335,7 @@
     // ===== Player name & online leaderboard =====
     // GitHub Pages 版：填入 Apps Script 網頁應用程式的 /exec 網址即可共用排行榜。
     // Apps Script 版會自動改用 google.script.run，這裡留空也沒關係。
-    const LEADERBOARD_URL = ''; // preview build: leaderboard off
+    const LEADERBOARD_URL = 'https://script.google.com/macros/s/AKfycbwRXgndVCP2SEGy2mqcFr-B1T5J14ka1DwEk4wnJCwiZMFVlyJWYYdqzhgcaJjawc-rRA/exec';
     const NAME_KEY = 'marathon_517_name';
     const nameInput = $('name-input');
     const nameError = $('name-error');
@@ -3256,11 +3432,12 @@
       const el = $(elId), meta = $(elId + '-meta');
       meta.textContent = '';
       el.innerHTML = '<div class="p-3 text-center text-slate-400">⏳ 上傳成績中…</div>';
-      lbCall('submit', {
+      return lbCall('submit', {
         name: playerName, score: Math.floor(score), dist: Math.round(distKm * 100) / 100,
-        time: Math.floor(extra.time || 0), finished: !!extra.finished
-      }).then((d) => renderLeaderboard(elId, d))
-        .catch((err) => { el.innerHTML = '<div class="p-3 text-center text-rose-300">排行榜暫時無法連線（' + escapeHtml(err) + '）<br>成績已存在這台裝置的個人紀錄。</div>'; });
+        time: Math.floor(extra.time || 0), finished: !!extra.finished,
+        course: 'kanazawa', look: currentLook
+      }).then((d) => { renderLeaderboard(elId, d); return d; })
+        .catch((err) => { el.innerHTML = '<div class="p-3 text-center text-rose-300">排行榜暫時無法連線（' + escapeHtml(err) + '）<br>成績已存在這台裝置的個人紀錄。</div>'; return null; });
     }
 
     // ===== Runner customization (per player, saved on this device) =====
@@ -3582,7 +3759,11 @@
     btnStart.addEventListener('click', onStartClick);
     btnRestart.addEventListener('click', startRun);
     btnFinishRestart.addEventListener('click', startRun);
-    btnUltra.addEventListener('click', continueUltra);
+    ['podium-bar', 'photo-overlay'].forEach((id) => $(id).addEventListener('pointerdown', (e) => e.stopPropagation()));
+    $('btn-photo').addEventListener('click', takePhoto);
+    $('btn-podium-end').addEventListener('click', backToStart);
+    $('photo-close').addEventListener('click', () => $('photo-overlay').classList.add('hidden'));
+    $('photo-share').addEventListener('click', sharePhoto);
 
     window.addEventListener('keydown', (e) => {
       if (e.target && e.target.tagName === 'INPUT' && e.target.type === 'text') {
@@ -3774,6 +3955,7 @@
       requestAnimationFrame(animate);
       const dt = Math.min(0.05, (now - lastNow) / 1000);
       lastNow = now;
+      if (frozen) return;                 // award photo freeze-frame
 
       // Camera damping (auto-rotate while choosing an outfit)
       if (customizing) camState.thetaGoal += dt * 0.45;
@@ -4033,7 +4215,7 @@
         distKm += ds * KZ_UNIT_KM;
         props.forEach((pr) => { pr.group.position.z -= ds; });
         supplies.forEach((sp) => { sp.group.position.z -= ds; });
-        if (finishFx.t >= FINISH_COAST) startCeremony();         // then the podium and the medal; the card follows
+        if (finishFx.t >= FINISH_COAST) requestCeremony();         // then the podium and the medal; the card follows
       }
       updateFinishScene(dt);
 
@@ -4123,6 +4305,7 @@
       camera.aspect = container.clientWidth / container.clientHeight;
       camera.updateProjectionMatrix();
       renderer.setSize(container.clientWidth, container.clientHeight);
+      if (frozen) renderer.render(scene, camera);
     }
     window.addEventListener('resize', resizeView);
     if (window.ResizeObserver) new ResizeObserver(resizeView).observe(container);
