@@ -281,9 +281,15 @@
     <!-- Finish Overlay -->
     <div id="finish-overlay" class="hidden absolute inset-0 z-30 bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4">
       <div class="bg-gradient-to-b from-amber-500/20 to-slate-900 bg-slate-900 border border-amber-400/50 rounded-2xl p-5 max-w-sm w-full max-h-full overflow-y-auto text-center shadow-2xl">
-        <div class="text-4xl mb-1">🏅</div>
+        <div class="relative mx-auto mb-2 w-24 h-28" aria-label="金澤馬拉松完賽獎牌">
+          <div class="absolute left-1/2 top-0 -translate-x-1/2 w-14 h-12" style="background:linear-gradient(90deg,#1d4ed8 0 50%,#dc2626 50% 100%);clip-path:polygon(0 0,100% 0,72% 100%,28% 100%)"></div>
+          <div class="absolute left-1/2 bottom-0 -translate-x-1/2 w-20 h-20 rounded-full flex flex-col items-center justify-center font-black text-amber-900 shadow-lg" style="background:radial-gradient(circle at 35% 30%,#fff7c2,#fbbf24 45%,#b45309);border:3px solid #fde68a">
+            <span class="text-[10px] leading-none">金沢マラソン</span><span class="text-base leading-tight">42.195</span><span class="text-[9px] leading-none">2026 完走</span>
+          </div>
+        </div>
         <h2 class="text-2xl font-black text-amber-300">全馬完賽！</h2>
-        <p id="finish-sub" class="text-xs text-slate-300 mb-3">#517 · 42.195K</p>
+        <p id="finish-sub" class="text-xs text-slate-300 mb-1">#517 · 42.195K</p>
+        <p id="finish-medal-count" class="text-[11px] font-bold text-amber-200 mb-3"></p>
         <div class="rec-box mb-2"><div class="rec-label">完賽時間</div><div id="finish-time" class="text-3xl font-black font-mono text-emerald-300">0:00:00</div></div>
         <div class="grid grid-cols-2 gap-2 mb-2">
           <div class="rec-box"><div class="rec-label">分數</div><div id="finish-score" class="rec-num text-amber-300">0</div></div>
@@ -1929,6 +1935,211 @@
       for (let i = 0; i < 2; i++) setTimeout(() => { if (phase === 'running') spawnCheerSquad(); }, 300 + i * 500);
     }
 
+    // ===== Award ceremony: the podium rises under the runner and the finisher medal is hung around the neck =====
+    const PODIUM_H = 0.8, CEREMONY_T = 5.8;
+    const podiumSide = regMat(new THREE.MeshStandardMaterial({ color: '#e2e8f0', roughness: 0.7 }));
+    const podiumTop = regMat(new THREE.MeshStandardMaterial({ color: '#dc2626', roughness: 0.85 }));
+    const goldMat = regMat(new THREE.MeshStandardMaterial({ color: '#fbbf24', metalness: 0.8, roughness: 0.25, emissive: '#7c4a03', emissiveIntensity: 0.3 }));
+    const medalSilverMat = regMat(new THREE.MeshStandardMaterial({ color: '#e5e7eb', metalness: 0.8, roughness: 0.25 }));
+    const bronzeMat = regMat(new THREE.MeshStandardMaterial({ color: '#c2733a', metalness: 0.75, roughness: 0.3 }));
+    const ribbonBlue = regMat(new THREE.MeshStandardMaterial({ color: '#1d4ed8', roughness: 0.6 }));
+    const ribbonRed = regMat(new THREE.MeshStandardMaterial({ color: '#dc2626', roughness: 0.6 }));
+    function canvasMat(w, h, draw) {
+      const c = document.createElement('canvas'); c.width = w; c.height = h;
+      draw(c.getContext('2d'));
+      return regMat(new THREE.MeshStandardMaterial({ map: new THREE.CanvasTexture(c), roughness: 0.5 }));
+    }
+    function podiumFront(n, color) {
+      return canvasMat(256, 256, (x) => {
+        x.fillStyle = '#f8fafc'; x.fillRect(0, 0, 256, 256);
+        x.fillStyle = color; x.fillRect(0, 0, 256, 30);
+        x.font = '900 160px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
+        x.fillText(String(n), 128, 150);
+      });
+    }
+    const medalFaceMat = canvasMat(128, 128, (x) => {
+      const gr = x.createRadialGradient(48, 40, 6, 64, 64, 64);
+      gr.addColorStop(0, '#fff7c2'); gr.addColorStop(0.5, '#fbbf24'); gr.addColorStop(1, '#b45309');
+      x.fillStyle = gr; x.fillRect(0, 0, 128, 128);
+      x.fillStyle = '#78350f'; x.textAlign = 'center'; x.textBaseline = 'middle';
+      x.font = '900 22px sans-serif'; x.fillText('\u91d1\u6ca2', 64, 38);
+      x.font = '900 30px sans-serif'; x.fillText('42.195', 64, 70);
+      x.font = '900 16px sans-serif'; x.fillText('2026', 64, 98);
+    });
+    medalFaceMat.metalness = 0.4;
+    function buildMedal(mat, face) {
+      const m = new THREE.Group();
+      const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.035, 28), mat);
+      disc.rotation.x = Math.PI / 2; disc.castShadow = true; m.add(disc);
+      if (face) { const f = new THREE.Mesh(new THREE.CircleGeometry(0.13, 28), face); f.position.z = 0.019; m.add(f); }
+      [-1, 1].forEach((sd) => {
+        const r = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.44, 0.012), sd < 0 ? ribbonBlue : ribbonRed);
+        r.position.set(sd * 0.08, 0.34, -0.012); r.rotation.z = -sd * 0.36; m.add(r);
+      });
+      return m;
+    }
+    function buildFinisher(shirt, medalMat, rank) {
+      const f = new THREE.Group();
+      const shirtMat = regMat(new THREE.MeshStandardMaterial({ color: shirt, roughness: 0.6 }));
+      [-1, 1].forEach((sd) => gMesh(f, new THREE.CylinderGeometry(0.08, 0.07, 0.62, 8), skinMat, sd * 0.12, 0.31, 0));
+      gMesh(f, new THREE.CylinderGeometry(0.22, 0.2, 0.2, 12), taikoHair, 0, 0.66, 0);
+      gMesh(f, new THREE.CylinderGeometry(0.2, 0.23, 0.5, 12), shirtMat, 0, 1.0, 0);
+      gMesh(f, new THREE.SphereGeometry(0.2, 14, 12), skinMat, 0, 1.45, 0);
+      gMesh(f, new THREE.SphereGeometry(0.21, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.45), shirtMat, 0, 1.48, 0);
+      const arms = [-1, 1].map((sd) => {
+        const a = new THREE.Group(); a.position.set(sd * 0.27, 1.2, 0); f.add(a);
+        gMesh(a, new THREE.CylinderGeometry(0.05, 0.06, 0.42, 8), skinMat, 0, -0.21, 0);
+        return a;
+      });
+      const medal = buildMedal(medalMat, null); medal.scale.setScalar(0.8); medal.position.set(0, 0.95, 0.24); f.add(medal);
+      f.userData.arms = arms;
+      f.userData.rank = rank;
+      f.scale.setScalar(1.3);
+      const tr = buildTrophy(rank); tr.position.set(0, 0.72, 0.42); f.add(tr);
+      return f;
+    }
+    // Trophies for the top three, after the real Kanazawa Marathon 2026 ones:
+    // men = armoured horse head with a flame mane (gold / gunmetal / copper), women = twisted glass vase (pink / purple / yellow)
+    const trophyWood = regMat(new THREE.MeshStandardMaterial({ color: '#4a3426', roughness: 0.7 }));
+    const trophyBlack = regMat(new THREE.MeshStandardMaterial({ color: '#1f2937', roughness: 0.5, metalness: 0.3 }));
+    const HORSE_METAL = [['#c9a34a', '#e6c77a'], ['#8f8a80', '#b9b3a6'], ['#b9704c', '#d9906a']];
+    const VASE_TINT = ['#e11d48', '#7c3aed', '#facc15'];
+    function buildHorseTrophy(rank) {
+      const [c0, c1] = HORSE_METAL[rank];
+      const metal = regMat(new THREE.MeshStandardMaterial({ color: c0, metalness: 0.75, roughness: 0.35 }));
+      const mane = regMat(new THREE.MeshStandardMaterial({ color: c1, metalness: 0.7, roughness: 0.45, side: THREE.DoubleSide }));
+      const brass = regMat(new THREE.MeshStandardMaterial({ color: '#d4b36a', metalness: 0.85, roughness: 0.3 }));
+      const t = new THREE.Group();
+      gMesh(t, new THREE.BoxGeometry(0.42, 0.06, 0.34), trophyWood, 0, 0.03, 0);
+      gMesh(t, new THREE.CylinderGeometry(0.07, 0.1, 0.16, 10), trophyBlack, 0, 0.14, 0);
+      const head = new THREE.Group(); head.position.set(0, 0.3, 0); head.rotation.x = 0.35; t.add(head);
+      gMesh(head, new THREE.SphereGeometry(0.1, 14, 12), metal, 0, 0.02, -0.02).scale.set(0.95, 1.1, 1.1);    // skull
+      gMesh(head, new THREE.CylinderGeometry(0.055, 0.085, 0.26, 12), metal, 0, -0.03, 0.13).rotation.x = Math.PI / 2 - 0.25; // armoured face
+      gMesh(head, new THREE.SphereGeometry(0.06, 12, 10), metal, 0, -0.06, 0.25).scale.set(1, 0.8, 1.1);      // muzzle
+      gMesh(head, new THREE.TorusGeometry(0.06, 0.008, 6, 18), brass, 0, -0.05, 0.22).rotation.x = Math.PI / 2 - 0.25;
+      [-1, 1].forEach((sd) => {
+        const eye = gMesh(head, new THREE.CylinderGeometry(0.035, 0.035, 0.02, 14), brass, sd * 0.085, 0.02, 0.05); eye.rotation.z = Math.PI / 2;
+        gMesh(head, new THREE.CylinderGeometry(0.024, 0.024, 0.022, 10), trophyBlack, sd * 0.088, 0.02, 0.05).rotation.z = Math.PI / 2;
+        gMesh(head, new THREE.ConeGeometry(0.025, 0.09, 6), metal, sd * 0.045, 0.13, 0.0).rotation.x = -0.3;     // ears
+      });
+      for (let k = 0; k < 9; k++) {                                     // flame mane sweeping back
+        const f = gMesh(head, new THREE.ConeGeometry(0.045, 0.2 + (k % 3) * 0.05, 4), mane, 0, 0.1 - k * 0.025, -0.07 - k * 0.022);
+        f.scale.set(0.35, 1, 1);
+        f.rotation.x = -1.0 - k * 0.14;
+      }
+      t.scale.setScalar(1.25);
+      return t;
+    }
+    function buildVaseTrophy(rank) {
+      const tint = new THREE.Color(VASE_TINT[rank]), white = new THREE.Color('#f8fafc');
+      const prof = [[0.085, 0], [0.1, 0.05], [0.07, 0.2], [0.065, 0.26], [0.09, 0.38], [0.13, 0.5]].map(([r, y]) => new THREE.Vector2(r, y));
+      const geo = new THREE.LatheGeometry(prof, 48);
+      const pos = geo.attributes.position, cols = [];
+      const c = new THREE.Color();
+      for (let i = 0; i < pos.count; i++) {                             // fluted, twisted walls with a coloured swirl
+        const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+        const th = Math.atan2(z, x), r = Math.hypot(x, z);
+        const r2 = r * (1 + 0.13 * Math.sin(6 * th + y * 10));
+        const th2 = th + y * 1.6;
+        pos.setXYZ(i, Math.cos(th2) * r2, y, Math.sin(th2) * r2);
+        const band = Math.max(0, Math.sin(th + y * 7)) ** 3;
+        c.copy(white).lerp(tint, band); cols.push(c.r, c.g, c.b);
+      }
+      geo.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
+      geo.computeVertexNormals();
+      const glass = regMat(new THREE.MeshStandardMaterial({ vertexColors: true, transparent: true, opacity: 0.88, roughness: 0.2, metalness: 0.05, side: THREE.DoubleSide }));
+      const t = new THREE.Group();
+      gMesh(t, new THREE.BoxGeometry(0.3, 0.05, 0.3), trophyBlack, 0, 0.025, 0);
+      gMesh(t, geo, glass, 0, 0.05, 0);
+      t.scale.setScalar(1.25);
+      return t;
+    }
+    function buildTrophy(rank) { return (currentLook && currentLook.gender === 'f') ? buildVaseTrophy(rank) : buildHorseTrophy(rank); }
+    let ceremony = null;
+    function startCeremony() {
+      if (ceremony) return;
+      const g = new THREE.Group(), people = new THREE.Group();
+      const steps = [[0, PODIUM_H, 1, '#ca8a04'], [-1.45, 0.55, 2, '#64748b'], [1.45, 0.4, 3, '#b45309']];
+      steps.forEach(([x, h, n, col]) => {
+        const b = new THREE.Mesh(new THREE.BoxGeometry(1.4, h, 1.2), [podiumSide, podiumSide, podiumTop, podiumSide, podiumFront(n, col), podiumSide]);
+        b.position.set(x, h / 2, 0); b.castShadow = true; b.receiveShadow = true; g.add(b);
+      });
+      const board = signBoard(['\u91d1\u6ca2\u30de\u30e9\u30bd\u30f3 2026  \u8868\u5f70\u5f0f'], { bg: '#1d4ed8', fg: '#ffffff', border: '#facc15', w: 1024, h: 160 }, 4.6, 0.72, 2.1);
+      board.position.set(0, 0, -2.3); g.add(board);
+      const npcs = [buildFinisher('#16a34a', medalSilverMat, 1), buildFinisher('#7c3aed', bronzeMat, 2)];
+      npcs[0].position.x = -1.45; npcs[1].position.x = 1.45;
+      npcs.forEach((n) => people.add(n));
+      g.scale.y = 0.001;
+      world.add(g); world.add(people);
+      const medal = buildMedal(goldMat, medalFaceMat);
+      medal.position.set(0, 2.6, 0.44); medal.visible = false;
+      torsoGroup.add(medal);
+      const trophy = buildTrophy(0); trophy.position.set(0, 2.3, 0.12); trophy.scale.setScalar(0.001); trophy.visible = false; runner.add(trophy);
+      ceremony = { g, people, npcs, medal, trophy, t: 0, landed: false, raised: false, shown: false,
+        cam: { r: camState.radiusGoal, y: camState.targetGoal.y } };
+      camState.radiusGoal = Math.min(camState.radiusGoal, 5.6);   // move in for the ceremony
+      camState.targetGoal.y = 1.9;
+      announce('\ud83c\udfc6 \u9812\u734e\u5178\u79ae', bibLabel() + playerName + ' \u767b\u4e0a\u9812\u734e\u53f0\uff01', 1600);
+      playSfx('levelup');
+    }
+    function updateCeremony(dt) {
+      const c = ceremony;
+      c.t += dt;
+      const e = 1 - Math.pow(1 - Math.min(1, c.t / 0.8), 3);     // podium rises
+      c.g.scale.y = Math.max(0.001, e);
+      runner.position.y = PODIUM_H * e;
+      shadowDisc.position.y = 0.02 + PODIUM_H * e;
+      c.npcs.forEach((n, i) => {
+        n.position.y = (i === 0 ? 0.55 : 0.4) * e;
+        const w = c.t * 5 + i * 1.7;                                  // the other finishers wave
+        n.userData.arms[i].rotation.z = (i ? 1 : -1) * (2.4 + Math.sin(w) * 0.35);
+      });
+      if (c.t > 1.0) {                                                // the medal comes down and is hung around the neck
+        c.medal.visible = true;
+        const m = Math.min(1, (c.t - 1.0) / 1.2), me = 1 - Math.pow(1 - m, 2);
+        c.medal.position.y = 2.6 + (0.2 - 2.6) * me;
+        c.medal.rotation.y = (1 - me) * Math.PI * 4;
+        if (m >= 1 && !c.landed) {
+          c.landed = true;
+          playSfx('shield');
+          [0, 350, 800].forEach((ms) => setTimeout(() => playSfx('cheer'), ms));
+          announce('\ud83c\udfc5 \u5b8c\u8cfd\u734e\u724c', '\u91d1\u6fa4\u99ac\u62c9\u677e 2026 \u00b7 42.195K \u5b8c\u8d70', 1800);
+        }
+        if (c.landed) c.medal.rotation.z = Math.sin(c.t * 3) * 0.08;
+      }
+      if (c.t > 2.6) {                                                // then the winner's trophy, held up high
+        c.trophy.visible = true;
+        const k = Math.min(1, (c.t - 2.6) / 0.6), ke = 1 - Math.pow(1 - k, 3);
+        c.trophy.scale.setScalar(2.0 * Math.max(0.001, ke));
+        c.trophy.position.y = 2.3 + Math.sin(c.t * 4) * 0.03 * ke;
+        c.trophy.rotation.y = Math.sin(c.t * 1.5) * 0.35;
+        if (k >= 1 && !c.raised) {
+          c.raised = true;
+          playSfx('levelup'); setTimeout(() => playSfx('cheer'), 200);
+          announce('🏆 優勝獎座', (currentLook && currentLook.gender === 'f' ? '扭轉玻璃花瓶獎座' : '盔甲馬頭獎座') + ' · 總合第 1 名', 1800);
+        }
+      }
+      if (c.t > CEREMONY_T && !c.shown) { c.shown = true; finishOverlay.classList.remove('hidden'); }
+    }
+    function clearCeremony() {
+      if (ceremony) {
+        world.remove(ceremony.g); world.remove(ceremony.people);
+        torsoGroup.remove(ceremony.medal); runner.remove(ceremony.trophy);
+        camState.radiusGoal = ceremony.cam.r; camState.targetGoal.y = ceremony.cam.y;
+        ceremony = null;
+      }
+      runner.position.y = 0;
+      shadowDisc.position.y = 0.02;
+    }
+    // tap during the victory run / ceremony to move on faster
+    container.addEventListener('pointerdown', () => {
+      if (phase !== 'finished' || !finishFx || (ceremony && ceremony.shown)) return;
+      if (!ceremony) { finishFx.t = FINISH_COAST; startCeremony(); ceremony.t = 2.25; }
+      else if (ceremony.t < 2.25) ceremony.t = 2.25;
+      else if (ceremony.t < 3.25) ceremony.t = 3.25;
+      else ceremony.t = CEREMONY_T + 0.01;
+    });
+
     function startFinishCelebration(finishSim) {
       finishFx = { t: 0 };
       announce('\ud83c\udfc1 \u885d\u7dda\uff01', bibLabel() + playerName + ' \u5b8c\u8cfd ' + fmtTime(finishSim), 2600);
@@ -1948,6 +2159,7 @@
     }
 
     function updateFinishScene(dt) {
+      if (ceremony) updateCeremony(dt);
       if (finishScene && finishScene.group.parent) {
         finishScene.t += dt;
         const excite = phase === 'finished' ? 1.8 : 1;
@@ -2465,6 +2677,9 @@
       $('finish-pace').textContent = fmtPace(finishSim / MARATHON);
       $('finish-records').textContent = msgs.length ? '🎉 刷新個人紀錄：' + msgs.join('、') : '';
       $('finish-sub').textContent = bibLabel() + playerName + ' · 42.195K';
+      let medals = 1;
+      try { const k = 'kz_medals_' + playerName; medals = (parseInt(localStorage.getItem(k), 10) || 0) + 1; localStorage.setItem(k, String(medals)); } catch (e) { /* storage off */ }
+      $('finish-medal-count').textContent = '\ud83c\udfc5 \u9019\u662f\u4f60\u7684\u7b2c ' + medals + ' \u9762\u91d1\u6fa4\u5b8c\u8cfd\u734e\u724c';
       startFinishCelebration(finishSim);   // break the tape, crowd + confetti; the result card shows after the victory run
       lastFinishSim = finishSim;
       submitToLeaderboard('finish-lb', { finished: true, time: finishSim });
@@ -2473,6 +2688,7 @@
     function continueUltra() {
       ultraMode = true;
       finishFx = null;
+      clearCeremony();
       if (finishScene) {                     // leave the stadium: back to the real streets
         const i = props.findIndex((pr) => pr.group === finishScene.group);
         if (i >= 0) props.splice(i, 1);
@@ -2491,7 +2707,7 @@
       clearList(obstacles); clearList(supplies); clearList(props);
       score = 0; dodgedCount = 0; supplyCount = 0; currentLevel = 1; stageIdx = 0;
       distKm = 0; gameTime = 0; simTime = 0; lastKmSim = 0; lastKmInt = 0;
-      ultraMode = false; finishSpawned = false; finishFx = null; finishScene = null;
+      ultraMode = false; finishSpawned = false; finishFx = null; finishScene = null; clearCeremony();
       if (confetti) { world.remove(confetti.mesh); confetti = null; }
       comboStreak = 0; maxCombo = 0; comboMult = 1;
       hasShield = false; invulnTimer = 0; shieldTimer = 22;
@@ -3402,7 +3618,7 @@
         distKm += ds * KZ_UNIT_KM;
         props.forEach((pr) => { pr.group.position.z -= ds; });
         supplies.forEach((sp) => { sp.group.position.z -= ds; });
-        if (finishFx.t >= FINISH_COAST) finishOverlay.classList.remove('hidden');
+        if (finishFx.t >= FINISH_COAST) startCeremony();         // then the podium and the medal; the card follows
       }
       updateFinishScene(dt);
 
@@ -3450,6 +3666,11 @@
         leftArm.shoulder.rotation.x = -2.9; leftArm.shoulder.rotation.z = 0.5; leftArm.elbow.rotation.x = -0.15;
         torsoGroup.rotation.x = -0.1;
         headGroup.rotation.x = -0.15;
+        if (ceremony) {                              // standing still on the podium
+          hipGroup.position.y = 0.92; torsoGroup.rotation.y = 0;
+          rightLeg.hip.rotation.x = 0; rightLeg.knee.rotation.x = 0.05;
+          leftLeg.hip.rotation.x = 0; leftLeg.knee.rotation.x = 0.05;
+        }
       } else headGroup.rotation.x = 0;
       updateHairSway(cycle, !isGrounded);
       const shadowScale = Math.max(0.35, (1.0 - Math.abs(Math.sin(cycle)) * 0.12) * (1.0 - jumpY * 0.28));
