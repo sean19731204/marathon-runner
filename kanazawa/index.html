@@ -1558,8 +1558,11 @@
       ctx.fillStyle = opts.fg || '#0f172a';
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       const size = opts.size || Math.floor(h * 0.6 / lines.length);
-      ctx.font = '900 ' + size + 'px "Noto Sans TC", Inter, sans-serif';
-      lines.forEach((ln, i) => ctx.fillText(ln, w / 2, h * (i + 0.5) / lines.length));
+      lines.forEach((ln, i) => {
+        let fs = size;                     // shrink a line that would run past the edges
+        do { ctx.font = '900 ' + fs + 'px "Noto Sans TC", Inter, sans-serif'; fs -= 2; } while (ctx.measureText(ln).width > w * 0.9 && fs > 10);
+        ctx.fillText(ln, w / 2, h * (i + 0.5) / lines.length);
+      });
       const tex = new THREE.CanvasTexture(c);
       tex.encoding = THREE.sRGBEncoding;
       return tex;
@@ -2221,7 +2224,8 @@
         const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, 1.2), [podiumSide, podiumSide, podiumTop, podiumSide, podiumFront(i + 1, cols[i]), podiumSide]);
         b.position.set(SLOT_X[i], h / 2, 0); b.castShadow = true; b.receiveShadow = true; g.add(b);
       });
-      const board = signBoard(['\u91d1\u6ca2\u30de\u30e9\u30bd\u30f3 2026  \u8868\u5f70\u5f0f'], { bg: '#1d4ed8', fg: '#ffffff', border: '#facc15', w: 1024, h: 160 }, 4.6, 0.72, 2.1);
+      // banner high above the podium so the winners' heads and trophies stay clear of it
+      const board = signBoard(['\u91d1\u6ca2\u30de\u30e9\u30bd\u30f3 2026  \u8868\u5f70\u5f0f'], { bg: '#1d4ed8', fg: '#ffffff', border: '#facc15', w: 1280, h: 160 }, 6.4, 0.8, 4.1);
       board.position.set(0, 0, -2.3); g.add(board);
       const medalFor = (i) => [goldMat, medalSilverMat, bronzeMat][i] || goldMat;
       const npcs = [], tags = [];
