@@ -98,7 +98,12 @@ function getTop(opts) {
     myRank: myRank,
     top: list.slice(0, 10).map(function (it, i) {
       return { rank: i + 1, name: it.name, score: it.score, dist: it.dist, finish: it.bestFinish ? fmtTime_(it.bestFinish) : '' };
-    })
+    }),
+    // 頒獎台用：每人最佳完賽時間（快到慢）
+    finishers: list.filter(function (it) { return it.bestFinish; })
+      .sort(function (a, b) { return a.bestFinish - b.bestFinish; })
+      .slice(0, 200)
+      .map(function (it) { return { name: it.name, time: it.bestFinish }; })
   };
 }
 

@@ -286,8 +286,7 @@
           <div class="flex items-center justify-between mb-1.5"><span class="text-sm font-black text-white">🏆 排行榜前 10 名</span><span id="finish-lb-meta" class="text-[11px] text-slate-400"></span></div>
           <div id="finish-lb" class="rounded-xl border border-slate-700/70 bg-slate-800/60 overflow-hidden text-xs"></div>
         </div>
-        <div class="grid grid-cols-2 gap-2">
-          <button id="btn-ultra" class="py-3 rounded-xl bg-gradient-to-b from-fuchsia-500 to-purple-600 text-white font-black text-sm shadow-lg">🔥 繼續跑超馬</button>
+        <div class="grid grid-cols-1 gap-2">
           <button id="btn-finish-restart" class="py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-sm shadow-lg">🔄 再跑一次</button>
         </div>
         <button id="btn-finish-dress" class="mt-2 w-full py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-bold text-xs">👕 變更服裝</button>
@@ -311,7 +310,6 @@
     const btnSlide = $('btn-slide');
     const btnStart = $('btn-start');
     const btnRestart = $('btn-restart');
-    const btnUltra = $('btn-ultra');
     const btnFinishRestart = $('btn-finish-restart');
     const startOverlay = $('start-overlay');
     const gameoverOverlay = $('gameover-overlay');
@@ -2119,17 +2117,6 @@
       submitToLeaderboard('finish-lb', { finished: true, time: finishSim });
     }
 
-    function continueUltra() {
-      ultraMode = true;
-      finishOverlay.classList.add('hidden');
-      phase = 'running';
-      setPlayUI();
-      nextHillKm = distKm + 1.2;
-      ultraHits = 0;
-      announce('🔥 超馬模式', '沒有終點 · 撞到 ' + ULTRA_LIVES + ' 次就結束！', 2200);
-      Music.start(7);
-    }
-
     function resetGame() {
       clearPendingTimers();
       clearList(obstacles); clearList(supplies); clearList(props);
@@ -2601,7 +2588,6 @@
     btnStart.addEventListener('click', onStartClick);
     btnRestart.addEventListener('click', startRun);
     btnFinishRestart.addEventListener('click', startRun);
-    btnUltra.addEventListener('click', continueUltra);
 
     window.addEventListener('keydown', (e) => {
       if (e.target && e.target.tagName === 'INPUT' && e.target.type === 'text') {
